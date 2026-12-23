@@ -77,6 +77,7 @@ export const ActionForm = ({
             defaultValue={action?.label}
             id="label"
             name="label"
+            onChange={() => setProblem(undefined)}
           />
           <FieldError id="label-error">{problem}</FieldError>
         </Field>

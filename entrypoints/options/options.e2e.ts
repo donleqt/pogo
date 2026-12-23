@@ -65,6 +65,7 @@ test("adds, moves, removes and restores actions", async () => {
   await expect(tab.getByText("Another action has this name.")).toBeVisible();
   await expect(tab.getByLabel("Name")).toBeFocused();
   await tab.getByLabel("Name").fill("Rebase");
+  await expect(tab.getByText("Another action has this name.")).toBeHidden();
   await tab.getByLabel("Message").fill("Rebase {url}");
   await tab.getByRole("button", { name: "Save" }).click();
   await expectOrder(tab, [
