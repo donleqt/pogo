@@ -26,6 +26,8 @@ The popup and the keyboard shortcut join the three. Add no other layers.
 - `pnpm format` fixes lint and format errors.
 - `pnpm type-check`, `pnpm test` and `pnpm test:e2e` must pass.
 
+Work is tracked in this repo's GitHub Issues.
+
 ## Writing docs
 
 - Write only what the reader needs to act. Cut a line if the doc still works
