@@ -42,6 +42,10 @@ opened: https://app.t3.codes/new?pr=microsoft/playwright/1&prompt=Babysit%20this
 | --------------------------- | ------------------------------------------------------------------ |
 | `--click <name>`            | clicks that button in the popup; without it the popup is only read |
 | `--shortcut`                | presses Alt+P on the page instead of opening the popup             |
+| `--lines <lines>`           | drags over code first                                              |
+| `--numbers <lines>`         | clicks line numbers first                                          |
+| `--text <text>`             | selects the paragraph with this text first                         |
+| `--as <address>`            | gives the page this address after it loads                         |
 | `--settings`                | opens the settings from the popup, prints the list and captures it |
 | `--add '<name>=<message>'`  | adds an action                                                     |
 | `--edit '<name>=<message>'` | changes that action's message                                      |
@@ -71,9 +75,36 @@ node .claude/skills/verify/drive.ts https://github.com/microsoft/playwright/pull
   --actions '[{"appliesTo":"pull-request","label":"Rebase","message":"Rebase {url}"}]' --click Rebase
 ```
 
+Lines are `<path>:R28..R30`: `R` is the new side, `L` the old one. One line is
+`<path>:R28`, and `<path>:R28..<other path>:R2` drags into another file. A
+renamed file goes by its new path. The page may need `/files` in its address:
+
+```sh
+node .claude/skills/verify/drive.ts "https://github.com/microsoft/playwright/pull/42420/files?diff=split" \
+  --lines packages/playwright/src/reporters/perfetto.ts:R28..R30 --click 'Ask about these lines'
+```
+
+The `prompt` starts with
+`About packages/playwright/src/reporters/perfetto.ts, lines 28-30:`.
+
+Signed out, GitHub shows a pull request's files on its classic page only, and a
+commit on the newer one. To test the newer page, open the commit under the pull
+request's address:
+
+```sh
+node .claude/skills/verify/drive.ts "https://github.com/microsoft/playwright/commit/1dea5150f4cb1ef1f394bd5423bd00423ff79e5c?diff=split" \
+  --as https://github.com/microsoft/playwright/pull/42420/files \
+  --numbers packages/playwright/src/reporters/perfetto.ts:R28..R30 --click 'Ask about these lines'
+```
+
 Cover each case the change touches:
 
 - **Pull request:** the popup lists the actions, and `pr` and `prompt` match.
+- **Selected lines:** `--lines` and `--numbers`, each with `?diff=unified` and
+  `?diff=split`, on the classic and the newer page. The message names the file,
+  the lines and the link, and has no code in it.
+- **Text outside the diff:** with `--text`, the popup does not list
+  `Ask about these lines`.
 - **Any other page**, such as
   `https://github.com/microsoft/playwright/issues/30000`: the popup says
   `Nothing to do here` and `--shortcut` prints `opened: nothing`.
@@ -97,6 +128,8 @@ attach it to the pull request; `.output` is ignored by git.
 
 ## Traps
 
+- **Blank lines at the end of a drag are left out**, so the message can name
+  fewer lines than you dragged over.
 - **The number must be a pull request's.** GitHub redirects `/pull/<n>` to
   `/issues/<n>` when it is an issue, and the popup then says
   `Nothing to do here`. Check the `page:` line. Private repos show a 404,

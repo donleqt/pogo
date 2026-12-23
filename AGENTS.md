@@ -14,7 +14,8 @@ The popup and the keyboard shortcut join the three. The settings screen (`entryp
 
 ## Rules
 
-- Request no permission beyond `activeTab` and `storage`. The privacy section in the README must stay true.
+- Request no permission beyond `activeTab`, `scripting` and `storage`. The privacy section in the README must stay true.
+- Use `scripting` only to read which lines are selected on the open pull request, and only when the user opens Pogo or presses its shortcut. Never put the selected code in a message or a link.
 - Pogo never calls an AI model.
 - UI text shows only what the user acts on: no protocols, endpoints or ids.
 - Build UI from `components`, which shadcn generates. Add one with `pnpm dlx shadcn@latest add <name>` and leave the files as they come.

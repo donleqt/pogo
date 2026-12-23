@@ -42,6 +42,23 @@ describe("actions", () => {
     ]);
   });
 
+  it("asks about the selected lines first", async () => {
+    const page = {
+      ...pullRequest,
+      selection: {
+        file: "routes/$&/{link}.tsx",
+        lines: "lines 3-5",
+        link: "https://github.com/octo-org/hello-world/pull/123/files#diff-0aR3-R5",
+      },
+    };
+    const [ask, next] = await getActions(page);
+
+    expect(ask && buildMessage(ask, page)).toBe(
+      "About routes/$&/{link}.tsx, lines 3-5: https://github.com/octo-org/hello-world/pull/123/files#diff-0aR3-R5\n\n"
+    );
+    expect(next?.label).toBe("Babysit");
+  });
+
   it("offers nothing on any other page", async () => {
     expect(await getActions(null)).toEqual([]);
   });

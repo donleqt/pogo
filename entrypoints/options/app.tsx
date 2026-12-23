@@ -79,7 +79,7 @@ export const App = ({ savedActions }: { savedActions: Action[] }) => {
       {actions.length > 0 ? (
         <>
           <p className="text-muted-foreground text-sm">
-            The keyboard shortcut runs the first one.
+            The keyboard shortcut runs the first one the popup shows.
           </p>
           <p className="sr-only" id="reorder-help">
             Press Space, then the arrow keys to move it, then Space to drop it.

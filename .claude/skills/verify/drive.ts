@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -11,17 +12,22 @@ const { positionals, values } = parseArgs({
   options: {
     actions: { type: "string" },
     add: { type: "string" },
+    as: { type: "string" },
     click: { type: "string" },
     drag: { type: "string" },
     edit: { type: "string" },
     headed: { type: "boolean" },
+    lines: { type: "string" },
+    numbers: { type: "string" },
     out: { default: ".output/verify", type: "string" },
     remove: { type: "string" },
     settings: { type: "boolean" },
     shortcut: { type: "boolean" },
+    text: { type: "string" },
     up: { type: "string" },
   },
 });
+const LINE = /:[LR]\d+$/u;
 const [address] = positionals;
 if (!address) {
   throw new Error("Pass the address of the page to open");
@@ -140,6 +146,63 @@ const splitPair = (pair: string) => {
   return [name, pair.slice(name.length + 1)] as const;
 };
 
+/** Finds both ends of `<path>:R1..R3`, or of `<path>:R1..<other path>:R2`. */
+const findLines = (tab: Page, lines: string) => {
+  const [from = "", to = from] = lines.split("..");
+  const getAnchor = (end: string) =>
+    `diff-${createHash("sha256")
+      .update((end.includes(":") ? end : from).replace(LINE, ""))
+      .digest("hex")}${end.split(":").at(-1)}`;
+  return [from, to].map((end) => {
+    const anchor = getAnchor(end);
+    // The classic page names a line on its number, the newer one on its code.
+    return {
+      code: tab.locator(
+        `xpath=//td[@id="${anchor}"]/following-sibling::td[contains(@class, "blob-code")][1] | //td[@data-line-anchor="${anchor}"]`
+      ),
+      number: tab.locator(
+        `xpath=//td[@id="${anchor}"] | //td[@data-line-anchor="${anchor}"]/preceding-sibling::td[normalize-space()][1]`
+      ),
+    };
+  });
+};
+
+/** Selects what the options ask for on the page. */
+const select = async (tab: Page) => {
+  if (values.numbers) {
+    const [from, to] = findLines(tab, values.numbers);
+    await from?.number.click();
+    if (values.numbers.includes("..")) {
+      await to?.number.click({ modifiers: ["Shift"] });
+    }
+  }
+  if (values.lines) {
+    const [from, to] = findLines(tab, values.lines);
+    await from?.code.hover({ position: { x: 2, y: 4 } });
+    await tab.mouse.down();
+    const end = await to?.code.boundingBox();
+    if (!end) {
+      throw new Error("The last line is not on the page");
+    }
+    await tab.mouse.move(end.x + end.width - 4, end.y + end.height - 4, {
+      steps: 10,
+    });
+    await tab.mouse.up();
+  }
+  if (values.text) {
+    await tab.getByText(values.text).first().click({ clickCount: 3 });
+  }
+  if (values.lines || values.text || values.numbers) {
+    // GitHub writes the picked lines to the address a moment later.
+    await sleep(500);
+    console.log(
+      "selected:",
+      await tab.evaluate(() => String(getSelection()).slice(0, 200)),
+      new URL(tab.url()).hash
+    );
+  }
+};
+
 /** Makes the changes the options ask for on the settings screen, then prints the list and captures it. */
 const changeSettings = async (settings: Page) => {
   const button = (name: string) =>
@@ -222,7 +285,16 @@ try {
     );
   }
   mkdirSync(values.out, { recursive: true });
-  await tab.goto(address);
+  await tab.goto(address, { waitUntil: "domcontentloaded" });
+  if (values.as) {
+    // The newer page replaces its first render, and what was selected in it.
+    await sleep(4000);
+    await tab.evaluate(
+      (shown) => history.replaceState(null, "", shown),
+      values.as
+    );
+  }
+  await select(tab);
   await tab.screenshot({ path: join(values.out, "page.png") });
   console.log("page:", tab.url());
 

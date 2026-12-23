@@ -32,6 +32,7 @@ test("uses edited actions in the popup, also after a restart", async () => {
   await settings.getByLabel("Message").fill("Rebase {url} & fix conflicts");
   await settings.getByRole("button", { name: "Save" }).click();
   await expectOrder(settings, [
+    "Ask about these lines",
     "Rebase",
     "Catch up",
     "Handle my comments",
@@ -67,6 +68,7 @@ test("adds, moves, removes and restores actions", async () => {
   await tab.getByLabel("Message").fill("Rebase {url}");
   await tab.getByRole("button", { name: "Save" }).click();
   await expectOrder(tab, [
+    "Ask about these lines",
     "Babysit",
     "Catch up",
     "Handle my comments",
@@ -89,6 +91,7 @@ test("adds, moves, removes and restores actions", async () => {
   }).toPass();
   await tab.keyboard.press("Space");
   await expectOrder(tab, [
+    "Ask about these lines",
     "Babysit",
     "Catch up",
     "Handle my comments",
@@ -105,6 +108,7 @@ test("adds, moves, removes and restores actions", async () => {
       steps: 10,
     });
   const moved = [
+    "Ask about these lines",
     "Catch up",
     "Babysit",
     "Handle my comments",
@@ -128,6 +132,7 @@ test("adds, moves, removes and restores actions", async () => {
   await tab.getByRole("button", { name: "Restore defaults" }).click();
   await tab.getByRole("button", { exact: true, name: "Restore" }).click();
   await expectOrder(tab, [
+    "Ask about these lines",
     "Babysit",
     "Catch up",
     "Handle my comments",

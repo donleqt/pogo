@@ -12,7 +12,7 @@ export default defineConfig({
       },
     },
     name: "Pogo: Open GitHub Pull Requests in T3 Code",
-    permissions: ["activeTab", "storage"],
+    permissions: ["activeTab", "scripting", "storage"],
   },
   modules: ["@wxt-dev/module-react", "@wxt-dev/auto-icons"],
   vite: () => ({ plugins: [tailwindcss()] }),

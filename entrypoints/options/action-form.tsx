@@ -52,7 +52,8 @@ export const ActionForm = ({
         const edited: Action = {
           appliesTo: action?.appliesTo ?? "pull-request",
           label: String(fields.get("label")).trim(),
-          message: String(fields.get("message")).trim(),
+          // A blank line at the end is where the user types, so it stays.
+          message: String(fields.get("message")).trimStart(),
         };
         const found = findProblems(edited, takenLabels);
         setProblems(found);
@@ -100,7 +101,9 @@ export const ActionForm = ({
             name="message"
           />
           <FieldDescription id="message-help">
-            {"{url}"} becomes the pull request’s address.
+            {"{url}"} becomes the pull request’s address. {"{file}"},{" "}
+            {"{lines}"} and {"{link}"} name the lines you selected, so the
+            action shows only when you select some.
           </FieldDescription>
           <FieldError id="message-error">{problems.message}</FieldError>
         </Field>
