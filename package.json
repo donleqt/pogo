@@ -1,6 +1,6 @@
 {
   "name": "pogo",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "Jump from the GitHub pull request you're looking at to the T3 Code agent thread that owns it.",
   "license": "MIT",
