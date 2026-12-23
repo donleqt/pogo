@@ -1,0 +1,228 @@
+import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog";
+import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
+import { GripVerticalIcon, PencilIcon, Trash2Icon } from "lucide-react";
+import { useRef, useState } from "react";
+import icon from "@/assets/icon.svg";
+import {
+  Sortable,
+  SortableItem,
+  SortableItemHandle,
+} from "@/components/reui/sortable";
+import {
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { DialogContent, DialogTrigger } from "@/components/ui/dialog";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemTitle,
+} from "@/components/ui/item";
+import { toast } from "@/components/ui/toast";
+import type { Action } from "@/lib/actions";
+import { storedActions } from "@/lib/actions";
+import { ActionForm } from "./action-form";
+
+/** Opens with the action to edit, or with nothing to add one. */
+const formDialog = DialogPrimitive.createHandle<Action | undefined>();
+/** Opens with the action to remove, or with nothing to restore the defaults. */
+const confirmDialog = AlertDialogPrimitive.createHandle<Action | undefined>();
+
+const showFailure = () =>
+  toast.add({ title: "Your change wasn’t saved. Try again.", type: "error" });
+
+export const App = ({ savedActions }: { savedActions: Action[] }) => {
+  const [actions, setActions] = useState(savedActions);
+  const addButton = useRef<HTMLButtonElement>(null);
+
+  const save = async (next: Action[]) => {
+    await storedActions.setValue(next);
+    setActions(next);
+  };
+
+  /** A dialog returns focus to the button that opened it, unless that button's row is gone. */
+  const getFocusTarget = (opened?: Action) =>
+    !opened ||
+    actions.some(({ label }) => label === opened.label) ||
+    addButton.current;
+
+  return (
+    <main className="mx-auto flex max-w-2xl flex-col gap-6 px-4 py-10">
+      <header className="flex flex-wrap items-center gap-2">
+        <img alt="" className="size-8" height={32} src={icon} width={32} />
+        <h1 className="flex-1 text-xl font-semibold">Actions</h1>
+        <AlertDialogTrigger
+          handle={confirmDialog}
+          render={<Button variant="ghost" />}
+        >
+          Restore defaults
+        </AlertDialogTrigger>
+        <DialogTrigger handle={formDialog} ref={addButton} render={<Button />}>
+          Add action
+        </DialogTrigger>
+      </header>
+
+      {actions.length > 0 ? (
+        <>
+          <p className="text-muted-foreground text-sm">
+            The keyboard shortcut runs the first one.
+          </p>
+          <p className="sr-only" id="reorder-help">
+            Press Space, then the arrow keys to move it, then Space to drop it.
+          </p>
+          <Sortable
+            className="flex flex-col gap-2"
+            getItemValue={({ label }) => label}
+            onValueChange={async (next) => {
+              // Shown before it is saved, so the row does not jump back when dropped.
+              setActions(next);
+              try {
+                await storedActions.setValue(next);
+              } catch {
+                setActions(actions);
+                showFailure();
+              }
+            }}
+            value={actions}
+          >
+            {actions.map((action) => (
+              <SortableItem
+                key={action.label}
+                render={
+                  <Item
+                    className="bg-background flex-nowrap data-[dragging=true]:shadow-lg"
+                    variant="outline"
+                  />
+                }
+                role="group"
+                tabIndex={-1}
+                value={action.label}
+              >
+                <SortableItemHandle
+                  aria-describedby="reorder-help"
+                  aria-label={`Reorder ${action.label}`}
+                  className="text-muted-foreground"
+                  render={<Button size="icon-sm" variant="ghost" />}
+                >
+                  <GripVerticalIcon />
+                </SortableItemHandle>
+                <ItemContent className="min-w-0">
+                  <ItemTitle className="wrap-anywhere">
+                    {action.label}
+                  </ItemTitle>
+                  <ItemDescription className="wrap-anywhere">
+                    {action.message}
+                  </ItemDescription>
+                </ItemContent>
+                <ItemActions className="gap-1">
+                  <DialogTrigger
+                    aria-label={`Edit ${action.label}`}
+                    handle={formDialog}
+                    payload={action}
+                    render={<Button size="icon-sm" variant="ghost" />}
+                  >
+                    <PencilIcon />
+                  </DialogTrigger>
+                  <AlertDialogTrigger
+                    aria-label={`Remove ${action.label}`}
+                    handle={confirmDialog}
+                    payload={action}
+                    render={<Button size="icon-sm" variant="ghost" />}
+                  >
+                    <Trash2Icon />
+                  </AlertDialogTrigger>
+                </ItemActions>
+              </SortableItem>
+            ))}
+          </Sortable>
+        </>
+      ) : (
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyTitle>No actions</EmptyTitle>
+            <EmptyDescription>
+              Add your own, or restore the defaults.
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      )}
+
+      <DialogPrimitive.Root disablePointerDismissal handle={formDialog}>
+        {({ payload: action }) => (
+          <DialogContent
+            className="sm:max-w-md"
+            finalFocus={() => getFocusTarget(action)}
+          >
+            <ActionForm
+              action={action}
+              onSave={async (edited) => {
+                await save(
+                  action
+                    ? actions.map((other) =>
+                        other === action ? edited : other
+                      )
+                    : [...actions, edited]
+                );
+                formDialog.close();
+              }}
+              takenLabels={actions
+                .filter((other) => other !== action)
+                .map(({ label }) => label)}
+            />
+          </DialogContent>
+        )}
+      </DialogPrimitive.Root>
+
+      <AlertDialogPrimitive.Root handle={confirmDialog}>
+        {({ payload: action }) => (
+          <AlertDialogContent finalFocus={() => getFocusTarget(action)}>
+            <AlertDialogHeader>
+              <AlertDialogTitle className="wrap-anywhere">
+                {action ? `Remove “${action.label}”?` : "Restore the defaults?"}
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                {action
+                  ? "You can’t undo this."
+                  : "This replaces your actions. You can’t undo it."}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogPrimitive.Close
+                onClick={async () => {
+                  try {
+                    if (action) {
+                      await save(actions.filter((other) => other !== action));
+                    } else {
+                      await storedActions.removeValue();
+                      setActions(await storedActions.getValue());
+                    }
+                  } catch {
+                    showFailure();
+                  }
+                }}
+                render={<Button variant="destructive" />}
+              >
+                {action ? "Remove" : "Restore"}
+              </AlertDialogPrimitive.Close>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        )}
+      </AlertDialogPrimitive.Root>
+    </main>
+  );
+};

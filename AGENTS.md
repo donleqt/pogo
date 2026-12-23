@@ -10,13 +10,14 @@ A Chrome extension that opens the agent thread that owns the pull request in the
 - `lib/actions.ts` holds the actions, read from stored settings. Add an action by adding one entry to the list.
 - `lib/thread-bridge.ts` sends a message to a pull request's thread. Only this file knows T3 Code.
 
-The popup and the keyboard shortcut join the three. Add no other layers.
+The popup and the keyboard shortcut join the three. The settings screen (`entrypoints/options`) edits the stored actions. Add no other layers.
 
 ## Rules
 
 - Request no permission beyond `activeTab` and `storage`. The privacy section in the README must stay true.
 - Pogo never calls an AI model.
 - UI text shows only what the user acts on: no protocols, endpoints or ids.
+- Build UI from `components`, which shadcn generates. Add one with `pnpm dlx shadcn@latest add <name>` and leave the files as they come.
 - Write the expression inline instead of naming it once. No wrappers that only forward.
 - Omit file extensions in imports.
 - Put a test next to its source. Use WXT's in-memory browser instead of mocks.

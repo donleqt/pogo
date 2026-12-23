@@ -6,8 +6,14 @@
     "ultracite/biome/vitest",
     "ultracite/biome/playwright"
   ],
-  // release-please writes the changelog.
-  "files": { "includes": ["!CHANGELOG.md"] },
+  "files": {
+    "includes": [
+      // release-please writes the changelog.
+      "!CHANGELOG.md",
+      // shadcn generates the component kit.
+      "!components"
+    ]
+  },
   "vcs": {
     "enabled": true,
     "clientKind": "git",

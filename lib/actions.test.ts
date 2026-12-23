@@ -17,21 +17,36 @@ describe("actions", () => {
     fakeBrowser.reset();
   });
 
-  it("offers Babysit on a pull request before anything is stored", async () => {
-    const [action, ...others] = await getActions(pullRequest);
+  it("offers the defaults before anything is stored", async () => {
+    const actions = await getActions(pullRequest);
 
-    expect(others).toEqual([]);
-    expect(action?.label).toBe("Babysit");
-    expect(action && buildMessage(action, pullRequest)).toBe(
-      "Babysit this pull request until it is ready to merge: https://github.com/octo-org/hello-world/pull/123"
-    );
+    expect(
+      actions.map((action) => [action.label, buildMessage(action, pullRequest)])
+    ).toEqual([
+      [
+        "Babysit",
+        "Babysit this pull request until it is ready to merge: https://github.com/octo-org/hello-world/pull/123",
+      ],
+      [
+        "Catch up",
+        "Catch me up on this pull request: https://github.com/octo-org/hello-world/pull/123",
+      ],
+      [
+        "Handle my comments",
+        "Handle the open review comments on this pull request: https://github.com/octo-org/hello-world/pull/123",
+      ],
+      [
+        "Improve evidence",
+        "Improve the evidence on this pull request so a reviewer can see the change working: https://github.com/octo-org/hello-world/pull/123",
+      ],
+    ]);
   });
 
   it("offers nothing on any other page", async () => {
     expect(await getActions(null)).toEqual([]);
   });
 
-  it("offers the stored actions in order", async () => {
+  it("offers only the stored actions, in order", async () => {
     await storedActions.setValue([
       { appliesTo: "pull-request", label: "Review", message: "/review {url}" },
       { appliesTo: "pull-request", label: "Rebase", message: "Rebase it" },
@@ -46,5 +61,11 @@ describe("actions", () => {
       ["Review", "/review https://github.com/octo-org/hello-world/pull/123"],
       ["Rebase", "Rebase it"],
     ]);
+  });
+
+  it("keeps an emptied list empty", async () => {
+    await storedActions.setValue([]);
+
+    expect(await getActions(pullRequest)).toEqual([]);
   });
 });

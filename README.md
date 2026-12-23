@@ -16,7 +16,7 @@ Jump from the pull request you're looking at to the agent thread that owns it.
 
 </div>
 
-![Pogo open on a pull request](https://github.com/user-attachments/assets/2b8a3ec8-d345-421f-b32f-e874cc519da1)
+![Pogo open on a pull request](https://github.com/user-attachments/assets/d3e39b76-448b-4f40-978e-d89f91e0844b)
 
 ## Demo
 
@@ -34,6 +34,11 @@ Pogo works with GitHub and [T3 Code](https://t3.codes).
 ## Actions
 
 - **Babysit**: asks the thread to look after the pull request until it is ready to merge.
+- **Catch up**: asks for a summary of where the pull request stands.
+- **Handle my comments**: asks the thread to deal with the open review comments.
+- **Improve evidence**: asks for better proof that the change works.
+
+Add, edit, reorder or remove actions in the settings, behind the gear in the popup.
 
 Press <kbd>Alt</kbd>+<kbd>P</kbd> to run the first action. Change the shortcut at `chrome://extensions/shortcuts`.
 

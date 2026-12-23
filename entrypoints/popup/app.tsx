@@ -1,7 +1,18 @@
-import type { Action } from "../../lib/actions";
-import { buildMessage } from "../../lib/actions";
-import type { PullRequest } from "../../lib/page-context";
-import { sendToThread } from "../../lib/thread-bridge";
+import { SettingsIcon } from "lucide-react";
+import { browser } from "wxt/browser";
+import icon from "@/assets/icon.svg";
+import { Button } from "@/components/ui/button";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import type { Action } from "@/lib/actions";
+import { buildMessage } from "@/lib/actions";
+import type { PullRequest } from "@/lib/page-context";
+import { sendToThread } from "@/lib/thread-bridge";
 
 export const App = ({
   actions,
@@ -10,24 +21,52 @@ export const App = ({
   actions: Action[];
   page: PullRequest | null;
 }) => (
-  <main>
+  <main className="flex w-72 flex-col gap-3 p-3">
+    <header className="flex items-center gap-2">
+      <img alt="" className="size-5" height={20} src={icon} width={20} />
+      <h1 className="min-w-0 flex-1 text-sm font-medium wrap-anywhere">
+        {page ? `${page.owner}/${page.repo} #${page.number}` : "Pogo"}
+      </h1>
+      <Button
+        aria-label="Settings"
+        onClick={() => browser.runtime.openOptionsPage()}
+        size="icon-sm"
+        variant="ghost"
+      >
+        <SettingsIcon />
+      </Button>
+    </header>
     {page && actions.length > 0 ? (
-      <>
-        <p>
-          {page.owner}/{page.repo} #{page.number}
-        </p>
-        {actions.map((action) => (
-          <button
+      <div className="flex flex-col gap-2">
+        {actions.map((action, index) => (
+          <Button
+            className="h-auto min-h-9 py-1.5 wrap-anywhere whitespace-normal"
             key={action.label}
             onClick={() => sendToThread(page, buildMessage(action, page))}
-            type="button"
+            variant={index === 0 ? "default" : "outline"}
           >
             {action.label}
-          </button>
+          </Button>
         ))}
-      </>
+      </div>
     ) : (
-      <p>Nothing to do here.</p>
+      <Empty className="p-4">
+        <EmptyHeader>
+          <EmptyTitle>{page ? "No actions" : "Nothing to do here"}</EmptyTitle>
+          <EmptyDescription>
+            {page
+              ? "Add one to use it on this pull request."
+              : "Open a pull request to use your actions."}
+          </EmptyDescription>
+        </EmptyHeader>
+        {page ? (
+          <EmptyContent>
+            <Button onClick={() => browser.runtime.openOptionsPage()}>
+              Add an action
+            </Button>
+          </EmptyContent>
+        ) : null}
+      </Empty>
     )}
   </main>
 );
