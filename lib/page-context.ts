@@ -9,6 +9,9 @@ export interface PullRequest {
   url: string;
 }
 
+/** Lists the pull requests that wait for the signed-in user's review. */
+export const REVIEW_REQUESTS = "https://github.com/pulls/review-requested";
+
 const PULL_REQUEST =
   /^https:\/\/github\.com\/(?<owner>[\w.-]+)\/(?<repo>[\w.-]+)\/pull\/(?<number>[1-9]\d*)(?=[/?#]|$)/u;
 

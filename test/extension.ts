@@ -66,11 +66,9 @@ export const launchExtension = async (profile = "") => {
   }
 
   return {
-    closePopup: async (popup: Awaited<ReturnType<typeof openPopup>>) => {
-      await popup("setTimeout(close)");
-      await expect.poll(() => findPopup(browser)).toBeUndefined();
-    },
     context,
+    expectPopupClosed: () =>
+      expect.poll(() => findPopup(browser)).toBeUndefined(),
     openPopup: () => openPopup(browser, extensionId),
     settingsUrl: `chrome-extension://${extensionId}/options.html`,
     tab,

@@ -16,7 +16,7 @@ Jump from the pull request you're looking at to the agent thread that owns it.
 
 </div>
 
-![Pogo open on a pull request](https://github.com/user-attachments/assets/d3e39b76-448b-4f40-978e-d89f91e0844b)
+![Pogo open on a pull request](https://github.com/user-attachments/assets/c1b40ee9-f8fd-464f-b02e-4a85b0c20965)
 
 ## Demo
 
@@ -39,6 +39,8 @@ Pogo works with GitHub and [T3 Code](https://t3.codes).
 - **Improve evidence**: asks for better proof that the change works.
 
 Add, edit, reorder or remove actions in the settings, behind the gear in the popup.
+
+**Review requests** in the popup opens GitHub's list of pull requests waiting for your review.
 
 Press <kbd>Alt</kbd>+<kbd>P</kbd> to run the first action. Change the shortcut at `chrome://extensions/shortcuts`.
 

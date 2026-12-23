@@ -2,14 +2,22 @@ import { expect, test } from "@playwright/test";
 import { launchExtension } from "../../test/extension";
 
 test("jumps from a pull request to its thread", async () => {
-  const { closePopup, context, openPopup, tab } = await launchExtension();
+  const { context, expectPopupClosed, openPopup, tab } =
+    await launchExtension();
 
   await tab.goto("https://github.com/octo-org/hello-world/issues/123");
   const emptyPopup = await openPopup();
   await expect
     .poll(() => emptyPopup("document.body.innerText"))
     .toContain("Nothing to do here");
-  await closePopup(emptyPopup);
+  const reviews = context.waitForEvent("page");
+  await emptyPopup("setTimeout(() => document.querySelector('a').click())");
+  const reviewTab = await reviews;
+  await expect(reviewTab).toHaveURL(
+    "https://github.com/pulls/review-requested"
+  );
+  await expectPopupClosed();
+  await reviewTab.close();
 
   await tab.goto("https://github.com/octo-org/hello-world/pull/123/files");
   const popup = await openPopup();

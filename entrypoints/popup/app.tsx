@@ -1,7 +1,7 @@
 import { SettingsIcon } from "lucide-react";
 import { browser } from "wxt/browser";
 import icon from "@/assets/icon.svg";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Empty,
   EmptyContent,
@@ -12,6 +12,7 @@ import {
 import type { Action } from "@/lib/actions";
 import { buildMessage } from "@/lib/actions";
 import type { PullRequest } from "@/lib/page-context";
+import { REVIEW_REQUESTS } from "@/lib/page-context";
 import { sendToThread } from "@/lib/thread-bridge";
 
 export const App = ({
@@ -68,5 +69,17 @@ export const App = ({
         ) : null}
       </Empty>
     )}
+    <a
+      className={buttonVariants({
+        className: "text-muted-foreground",
+        size: "sm",
+        variant: "ghost",
+      })}
+      href={REVIEW_REQUESTS}
+      rel="noreferrer"
+      target="_blank"
+    >
+      Review requests
+    </a>
   </main>
 );
