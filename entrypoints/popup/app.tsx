@@ -53,7 +53,11 @@ export const App = ({
             <Button
               className="h-auto min-h-9 py-1.5 wrap-anywhere whitespace-normal"
               key={action.label}
-              onClick={() => sendToThread(page, buildMessage(action, page))}
+              onClick={async () => {
+                await sendToThread(page, buildMessage(action, page));
+                // Only a new tab closes the popup by itself.
+                close();
+              }}
               variant={index === 0 ? "default" : "outline"}
             >
               {action.label}

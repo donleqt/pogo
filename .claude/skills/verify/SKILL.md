@@ -118,7 +118,10 @@ Cover each case the change touches:
   actions in the same order. Restoring the defaults and restarting the browser
   are covered by `entrypoints/options/options.e2e.ts`.
 - **Desktop app:** only the same e2e file covers it. The driver never chooses
-  it, because the link would start the real app.
+  it, because the link would start the real app. No test sees Chrome's question
+  before the app opens. To see it, build with a made-up scheme that a harmless
+  app handles, and use a headed browser. Check Chrome 159 or older too, because
+  160 changed when it offers to remember the answer.
 
 For a bug fix, run the same command on the base branch's build first and show
 that it fails there.

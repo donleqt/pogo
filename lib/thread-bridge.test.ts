@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import type { PullRequest } from "./page-context";
-import { sendToThread, storedOpenIn } from "./thread-bridge";
+import { sendToThread } from "./thread-bridge";
 
 const pullRequest: PullRequest = {
   host: "github",
@@ -12,46 +12,27 @@ const pullRequest: PullRequest = {
   url: "https://github.com/octo-org/hello-world/pull/123",
 };
 
+// Playwright covers the desktop app: the in-memory browser cannot update the current tab.
 describe("thread bridge", () => {
   beforeEach(() => {
     fakeBrowser.reset();
   });
 
-  it("opens the browser until the user picks the desktop app", async () => {
-    expect((await sendToThread(pullRequest, "Hi")).url).toBe(
-      "https://app.t3.codes/new?pr=octo-org/hello-world/123&prompt=Hi"
-    );
+  it("drafts the whole message in a new tab", async () => {
+    const message = "$fix #1 & #2: 100% + déjà vu?\nhttps://example.com/?a=b";
+    const tab = await sendToThread(pullRequest, message);
+    const { origin, pathname, searchParams } = new URL(tab?.url ?? "");
 
-    await storedOpenIn.setValue("desktop");
-
-    expect((await sendToThread(pullRequest, "Hi")).url).toBe(
-      "t3code://new?pr=octo-org/hello-world/123&prompt=Hi"
-    );
+    expect(origin + pathname).toBe("https://app.t3.codes/new");
+    expect(Object.fromEntries(searchParams)).toEqual({
+      pr: "octo-org/hello-world/123",
+      prompt: message,
+    });
   });
 
-  it.each(["browser", "desktop"] as const)(
-    "drafts the whole message in the %s",
-    async (openIn) => {
-      await storedOpenIn.setValue(openIn);
-      const message = "$fix #1 & #2: 100% + déjà vu?\nhttps://example.com/?a=b";
-      const { url } = await sendToThread(pullRequest, message);
-
-      expect(Object.fromEntries(new URL(url ?? "").searchParams)).toEqual({
-        pr: "octo-org/hello-world/123",
-        prompt: message,
-      });
-    }
-  );
-
-  it.each([
-    ["browser", "https://app.t3.codes/new?pr=octo-org/hello-world/123"],
-    ["desktop", "t3code://new?pr=octo-org/hello-world/123"],
-  ] as const)(
-    "drafts nothing in the %s when the message is empty",
-    async (openIn, link) => {
-      await storedOpenIn.setValue(openIn);
-
-      expect((await sendToThread(pullRequest, "")).url).toBe(link);
-    }
-  );
+  it("drafts nothing when the message is empty", async () => {
+    expect((await sendToThread(pullRequest, ""))?.url).toBe(
+      "https://app.t3.codes/new?pr=octo-org/hello-world/123"
+    );
+  });
 });

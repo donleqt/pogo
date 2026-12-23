@@ -4,7 +4,6 @@ import type { PullRequest } from "./page-context";
 
 const LINKS = {
   browser: "https://app.t3.codes/new",
-  // Chrome closes the tab by itself once the app has the link.
   desktop: "t3code://new",
 };
 
@@ -22,7 +21,12 @@ export const storedOpenIn = storage.defineItem<OpenIn>("local:openIn", {
 export const sendToThread = async (
   { number, owner, repo }: PullRequest,
   message: string
-) =>
-  browser.tabs.create({
-    url: `${LINKS[await storedOpenIn.getValue()]}?pr=${owner}/${repo}/${number}${message && `&prompt=${encodeURIComponent(message)}`}`,
-  });
+) => {
+  const openIn = await storedOpenIn.getValue();
+  const url = `${LINKS[openIn]}?pr=${owner}/${repo}/${number}${message && `&prompt=${encodeURIComponent(message)}`}`;
+  // The app's link loads no page, so the current tab stays as it is. In a new tab,
+  // Chrome before 160 asks every time and never offers to remember the answer.
+  return openIn === "desktop"
+    ? browser.tabs.update({ url })
+    : browser.tabs.create({ url });
+};

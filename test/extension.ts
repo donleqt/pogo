@@ -105,5 +105,6 @@ export const launchExtension = async (profile = "") => {
     settingsUrl: `chrome-extension://${extensionId}/options.html`,
     tab,
     waitForPopup: () => attachPopup(browser),
+    worker,
   };
 };

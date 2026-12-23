@@ -147,8 +147,16 @@ test("adds, moves, removes and restores actions", async () => {
   await context.close();
 });
 
-test("opens the desktop app without a message", async () => {
-  const { context, openPopup, settingsUrl, tab } = await launchExtension();
+test("opens the desktop app from the current tab", async () => {
+  const {
+    context,
+    expectPopupClosed,
+    openPopup,
+    pressShortcut,
+    settingsUrl,
+    tab,
+    worker,
+  } = await launchExtension();
   await tab.goto(settingsUrl);
 
   await tab.getByRole("button", { name: "Edit Babysit" }).click();
@@ -171,16 +179,32 @@ test("opens the desktop app without a message", async () => {
   await expect
     .poll(() => popup("document.querySelectorAll('button')[1]?.innerText"))
     .toBe("Babysit");
-  // The link would start the real app, so this records it instead of opening it.
-  expect(
-    await popup(
-      "globalThis.record = ({ url }) => { document.title = url; }; [globalThis.browser, chrome].filter(Boolean).every(({ tabs }) => { tabs.create = record; return tabs.create === record; })"
-    )
-  ).toBe(true);
-  await popup("document.querySelectorAll('button')[1].click()");
-  await expect
-    .poll(() => popup("document.title"))
-    .toBe("t3code://new?pr=octo-org/hello-world/123");
+  // The link would start the real app, so this records the call instead.
+  const record = `[globalThis.browser, chrome].filter(Boolean).every(({ tabs }) =>
+    ["create", "update"].every((name) => {
+      const save = (...args) => chrome.storage.local.set({ call: [name, ...args] });
+      tabs[name] = save;
+      return tabs[name] === save;
+    })
+  )`;
+  const expectCall = async (url: string) => {
+    await expect
+      .poll(() =>
+        worker.evaluate("chrome.storage.local.get('call').then((r) => r.call)")
+      )
+      .toEqual(["update", { url }]);
+    await worker.evaluate("chrome.storage.local.remove('call')");
+  };
+  expect(await popup(record)).toBe(true);
+  await popup("document.querySelectorAll('button')[3].click()");
+  await expectCall(
+    "t3code://new?pr=octo-org/hello-world/123&prompt=Catch%20me%20up%20on%20this%20pull%20request%3A%20https%3A%2F%2Fgithub.com%2Focto-org%2Fhello-world%2Fpull%2F123"
+  );
+  await expectPopupClosed();
+
+  expect(await worker.evaluate(record)).toBe(true);
+  await pressShortcut();
+  await expectCall("t3code://new?pr=octo-org/hello-world/123");
 
   await context.close();
 });

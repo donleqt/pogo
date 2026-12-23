@@ -54,7 +54,7 @@ export const QuestionBox = ({
               (action.message.split("{question}").length - 1)
           )
         )}
-        onKeyDown={(event) => {
+        onKeyDown={async (event) => {
           if (
             event.key === "Enter" &&
             !event.shiftKey &&
@@ -62,10 +62,11 @@ export const QuestionBox = ({
             !event.nativeEvent.isComposing
           ) {
             event.preventDefault();
-            sendToThread(
+            await sendToThread(
               page,
               buildMessage(action, page, event.currentTarget.value.trim())
             );
+            close();
           }
         }}
         placeholder={labelled ? undefined : action.label}

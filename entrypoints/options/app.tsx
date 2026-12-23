@@ -208,8 +208,8 @@ export const App = ({
           </Field>
         </RadioGroup>
         <FieldDescription id="open-in-help">
-          The desktop app must be installed. Chrome asks once for permission to
-          open it.
+          The desktop app must be installed. Chrome asks before opening it and
+          can remember your answer.
         </FieldDescription>
       </FieldSet>
 
