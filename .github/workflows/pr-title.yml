@@ -1,0 +1,21 @@
+name: PR title
+
+on:
+  pull_request:
+    types: [ opened, edited, reopened, synchronize ]
+
+permissions: {}
+
+jobs:
+  conventional-commit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the title follows Conventional Commits
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          pattern='^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([a-z0-9-]+\))?!?: [^ ].*$'
+          if [[ ! "$TITLE" =~ $pattern ]]; then
+            echo "::error::Use a title like 'feat: add a review action' (https://www.conventionalcommits.org)."
+            exit 1
+          fi

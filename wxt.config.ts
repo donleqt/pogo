@@ -4,7 +4,13 @@ export default defineConfig({
   autoIcons: { baseIconPath: "assets/icon.svg" },
   imports: false,
   manifest: {
-    name: "Pogo",
+    commands: {
+      "run-first-action": {
+        description: "Run the first action",
+        suggested_key: { default: "Alt+P" },
+      },
+    },
+    name: "Pogo: Open GitHub Pull Requests in T3 Code",
     permissions: ["activeTab", "storage"],
   },
   modules: ["@wxt-dev/module-react", "@wxt-dev/auto-icons"],

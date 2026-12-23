@@ -2,7 +2,7 @@
   "name": "pogo",
   "version": "0.0.0",
   "private": true,
-  "description": "Jump from the pull request you're looking at to the agent thread that owns it.",
+  "description": "Jump from the GitHub pull request you're looking at to the T3 Code agent thread that owns it.",
   "license": "MIT",
   "type": "module",
   "scripts": {
@@ -12,7 +12,7 @@
     "postinstall": "wxt prepare",
     "lint": "biome check .",
     "test": "vitest run",
-    "test:e2e": "wxt build && playwright test",
+    "test:e2e": "pnpm build && playwright test",
     "type-check": "tsc --noEmit",
     "zip": "wxt zip"
   },

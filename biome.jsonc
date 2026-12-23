@@ -6,6 +6,8 @@
     "ultracite/biome/vitest",
     "ultracite/biome/playwright"
   ],
+  // release-please writes the changelog.
+  "files": { "includes": ["!CHANGELOG.md"] },
   "vcs": {
     "enabled": true,
     "clientKind": "git",

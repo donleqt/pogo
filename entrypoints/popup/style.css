@@ -1,20 +1,43 @@
 :root {
-  font:
-    14px / 1.4 system-ui,
-    sans-serif;
   color-scheme: light dark;
 }
 
 body {
   width: 260px;
   margin: 0;
+  font:
+    14px / 1.4 system-ui,
+    sans-serif;
 }
 
 main {
+  display: grid;
+  gap: 12px;
   padding: 16px;
 }
 
 p {
   margin: 0;
   color: light-dark(#59636e, #9198a1);
+  overflow-wrap: anywhere;
+}
+
+button {
+  padding: 10px 12px;
+  font: inherit;
+  font-weight: 600;
+  color: #fff;
+  cursor: pointer;
+  background: #6d3bf5;
+  border: 0;
+  border-radius: 8px;
+}
+
+button:hover {
+  background: #5a2bd9;
+}
+
+button:focus-visible {
+  outline: 2px solid light-dark(#5a2bd9, #c4b0ff);
+  outline-offset: 2px;
 }

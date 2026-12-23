@@ -1,0 +1,34 @@
+# Pogo
+
+A Chrome extension that opens the agent thread that owns the pull request in the current tab.
+
+## Architecture
+
+`page context -> actions -> thread bridge`
+
+- `lib/page-context.ts` turns the current tab into typed facts. Only this file knows GitHub.
+- `lib/actions.ts` holds the actions, read from stored settings. Add an action by adding one entry to the list.
+- `lib/thread-bridge.ts` sends a message to a pull request's thread. Only this file knows T3 Code.
+
+The popup and the keyboard shortcut join the three. Add no other layers.
+
+## Rules
+
+- Request no permission beyond `activeTab` and `storage`. The privacy section in the README must stay true.
+- Pogo never calls an AI model.
+- UI text shows only what the user acts on: no protocols, endpoints or ids.
+- Write the expression inline instead of naming it once. No wrappers that only forward.
+- Omit file extensions in imports.
+- Put a test next to its source. Use WXT's in-memory browser instead of mocks.
+
+## Commands
+
+- `pnpm format` fixes lint and format errors.
+- `pnpm type-check`, `pnpm test` and `pnpm test:e2e` must pass.
+
+## Writing docs
+
+- Write only what the reader needs to act. Cut a line if the doc still works
+  without it.
+- README follows a fixed layout: logo, up to three badges, one-line pitch,
+  links, screenshot, demo video, install steps, one line per action.
