@@ -1,0 +1,15 @@
+<svg viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg">
+  <title>Pogo</title>
+  <rect fill="#6d3bf5" height="128" rx="28" width="128" />
+  <g
+    fill="none"
+    stroke="#fff"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    stroke-width="14"
+    transform="rotate(16 64 64)"
+  >
+    <path d="M38 19h52M64 19v47M42 66h44" />
+    <path d="M52 84h24L52 97h24L64 111" stroke="#ffd54a" stroke-width="10" />
+  </g>
+</svg>

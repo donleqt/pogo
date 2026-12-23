@@ -1,0 +1,20 @@
+:root {
+  font:
+    14px / 1.4 system-ui,
+    sans-serif;
+  color-scheme: light dark;
+}
+
+body {
+  width: 260px;
+  margin: 0;
+}
+
+main {
+  padding: 16px;
+}
+
+p {
+  margin: 0;
+  color: light-dark(#59636e, #9198a1);
+}

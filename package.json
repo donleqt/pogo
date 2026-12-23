@@ -1,0 +1,36 @@
+{
+  "name": "pogo",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Jump from the pull request you're looking at to the agent thread that owns it.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "wxt build",
+    "dev": "wxt",
+    "format": "biome check --write .",
+    "postinstall": "wxt prepare",
+    "lint": "biome check .",
+    "test": "vitest run",
+    "test:e2e": "wxt build && playwright test",
+    "type-check": "tsc --noEmit",
+    "zip": "wxt zip"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
+    "@playwright/test": "^1.66.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@wxt-dev/auto-icons": "^2.0.0",
+    "@wxt-dev/module-react": "^1.2.2",
+    "typescript": "^7.1.2",
+    "ultracite": "^8.4.1",
+    "vitest": "^5.1.2",
+    "wxt": "^0.21.5"
+  },
+  "packageManager": "pnpm@12.30.1"
+}
