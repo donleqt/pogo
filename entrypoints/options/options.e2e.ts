@@ -33,8 +33,8 @@ test("uses edited actions in the popup, also after a restart", async () => {
   await settings.getByRole("button", { name: "Save" }).click();
   await expectOrder(settings, [
     "Ask about these lines",
-    "Rebase",
     "Open thread",
+    "Rebase",
     "Catch up",
     "Handle my comments",
     "Improve evidence",
@@ -45,10 +45,10 @@ test("uses edited actions in the popup, also after a restart", async () => {
   await second.tab.goto("https://github.com/octo-org/hello-world/pull/123");
   const { evaluate: popup } = await second.openPopup();
   await expect
-    .poll(() => popup("document.querySelectorAll('button')[1]?.innerText"))
+    .poll(() => popup("document.querySelectorAll('button')[2]?.innerText"))
     .toBe("Rebase");
   const thread = second.context.waitForEvent("page");
-  await popup("document.querySelectorAll('button')[1].click()");
+  await popup("document.querySelectorAll('button')[2].click()");
   await expect(await thread).toHaveURL(
     "https://app.t3.codes/new?pr=octo-org/hello-world/123&prompt=Rebase%20https%3A%2F%2Fgithub.com%2Focto-org%2Fhello-world%2Fpull%2F123%20%26%20fix%20conflicts"
   );
@@ -70,8 +70,8 @@ test("adds, moves, removes and restores actions", async () => {
   await tab.getByRole("button", { name: "Save" }).click();
   await expectOrder(tab, [
     "Ask about these lines",
-    "Babysit",
     "Open thread",
+    "Babysit",
     "Catch up",
     "Handle my comments",
     "Improve evidence",
@@ -94,8 +94,8 @@ test("adds, moves, removes and restores actions", async () => {
   await tab.keyboard.press("Space");
   await expectOrder(tab, [
     "Ask about these lines",
-    "Babysit",
     "Open thread",
+    "Babysit",
     "Catch up",
     "Handle my comments",
     "Rebase",
@@ -107,14 +107,14 @@ test("adds, moves, removes and restores actions", async () => {
 
   await tab
     .getByRole("button", { name: "Reorder Catch up" })
-    .dragTo(tab.getByRole("button", { name: "Reorder Babysit" }), {
+    .dragTo(tab.getByRole("button", { name: "Reorder Open thread" }), {
       steps: 10,
     });
   const moved = [
     "Ask about these lines",
     "Catch up",
-    "Babysit",
     "Open thread",
+    "Babysit",
     "Handle my comments",
     "Rebase",
     "Improve evidence",
@@ -137,8 +137,8 @@ test("adds, moves, removes and restores actions", async () => {
   await tab.getByRole("button", { exact: true, name: "Restore" }).click();
   await expectOrder(tab, [
     "Ask about these lines",
-    "Babysit",
     "Open thread",
+    "Babysit",
     "Catch up",
     "Handle my comments",
     "Improve evidence",
@@ -178,7 +178,7 @@ test("opens the desktop app from the current tab", async () => {
   const { evaluate: popup } = await openPopup();
   await expect
     .poll(() => popup("document.querySelectorAll('button')[1]?.innerText"))
-    .toBe("Babysit");
+    .toBe("Open thread");
   // The link would start the real app, so this records the call instead.
   const record = `[globalThis.browser, chrome].filter(Boolean).every(({ tabs }) =>
     ["create", "update"].every((name) => {

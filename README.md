@@ -34,8 +34,8 @@ Pogo works with GitHub and [T3 Code](https://t3.codes), in Chrome 127 or later.
 ## Actions
 
 - **Ask about these lines**: drafts your question with the file, the lines and a link. Drag over code in the diff or click line numbers first, then type the question in the popup.
-- **Babysit**: asks the thread to look after the pull request until it is ready to merge.
 - **Open thread**: opens the thread without a message.
+- **Babysit**: asks the thread to look after the pull request until it is ready to merge.
 - **Catch up**: asks for a summary of where the pull request stands.
 - **Handle my comments**: asks the thread to deal with the open review comments.
 - **Improve evidence**: asks for better proof that the change works.
@@ -46,7 +46,7 @@ Add, edit, reorder or remove actions in the settings, behind the gear in the pop
 
 **Review requests** in the popup opens GitHub's list of pull requests waiting for your review.
 
-Press <kbd>Alt</kbd>+<kbd>P</kbd> to run the first action in the popup, or to type its question. Change the shortcut at `chrome://extensions/shortcuts`.
+Press <kbd>Alt</kbd>+<kbd>P</kbd> to run the first action in the popup, or to type its question. Until you change the list, that is **Open thread**, or **Ask about these lines** when you have lines selected. Change the shortcut at `chrome://extensions/shortcuts`.
 
 ## Privacy
 

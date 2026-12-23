@@ -36,12 +36,12 @@ export const storedActions = storage.defineItem<Action[]>("local:actions", {
       label: "Ask about these lines",
       message: "About {file}, {lines}: {link}\n\n{question}",
     },
+    { appliesTo: "pull-request", label: "Open thread", message: "" },
     {
       appliesTo: "pull-request",
       label: "Babysit",
       message: "Babysit this pull request until it is ready to merge: {url}",
     },
-    { appliesTo: "pull-request", label: "Open thread", message: "" },
     {
       appliesTo: "pull-request",
       label: "Catch up",

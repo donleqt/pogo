@@ -28,11 +28,11 @@ describe("actions", () => {
     expect(
       actions.map((action) => [action.label, buildMessage(action, pullRequest)])
     ).toEqual([
+      ["Open thread", ""],
       [
         "Babysit",
         "Babysit this pull request until it is ready to merge: https://github.com/octo-org/hello-world/pull/123",
       ],
-      ["Open thread", ""],
       [
         "Catch up",
         "Catch me up on this pull request: https://github.com/octo-org/hello-world/pull/123",
@@ -65,7 +65,7 @@ describe("actions", () => {
     expect(ask && buildMessage(ask, page, "Why {url}, not $&?")).toBe(
       "About routes/$&/{link}.tsx, lines 3-5: https://github.com/octo-org/hello-world/pull/123/files#diff-0aR3-R5\n\nWhy {url}, not $&?"
     );
-    expect(next?.label).toBe("Babysit");
+    expect(next?.label).toBe("Open thread");
   });
 
   it("offers a question about the whole pull request without selected lines", async () => {

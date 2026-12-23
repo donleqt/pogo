@@ -3,11 +3,12 @@ import { CLASSIC_SPLIT, NEWER_UNIFIED } from "../../test/diff-page";
 import { launchExtension } from "../../test/extension";
 
 const FILES = "https://github.com/octo-org/hello-world/pull/123/files";
+const LINK = "https://app.t3.codes/new?pr=octo-org/hello-world/123";
 const SHIFT = 8;
 const THREAD = /^https:\/\/app\.t3\.codes\//u;
 
 test("jumps from a pull request to its thread", async () => {
-  const { context, expectPopupClosed, openPopup, tab } =
+  const { context, expectPopupClosed, openPopup, pressShortcut, tab } =
     await launchExtension();
 
   await tab.goto("https://github.com/octo-org/hello-world/issues/123");
@@ -33,14 +34,19 @@ test("jumps from a pull request to its thread", async () => {
       )
     )
     .toBe(
-      "Settings,Babysit,Open thread,Catch up,Handle my comments,Improve evidence"
+      "Settings,Open thread,Babysit,Catch up,Handle my comments,Improve evidence"
     );
 
   const opened = context.waitForEvent("page");
   await popup("document.querySelectorAll('button')[1].click()");
-  await expect(await opened).toHaveURL(
-    "https://app.t3.codes/new?pr=octo-org/hello-world/123&prompt=Babysit%20this%20pull%20request%20until%20it%20is%20ready%20to%20merge%3A%20https%3A%2F%2Fgithub.com%2Focto-org%2Fhello-world%2Fpull%2F123"
-  );
+  const thread = await opened;
+  await expect(thread).toHaveURL(LINK);
+  await expectPopupClosed();
+  await thread.close();
+
+  const pressed = context.waitForEvent("page");
+  await pressShortcut();
+  await expect(await pressed).toHaveURL(LINK);
 
   await context.close();
 });
@@ -110,7 +116,7 @@ test("asks about the lines selected in the diff", async () => {
     `About src/first.ts, lines 12-13: ${FILES}?w=1#diff-0aR12-R13\n\n`
   );
   await tab.getByText("Description").click({ clickCount: 3 });
-  expect(await runFirst()).toContain("Babysit");
+  expect(await runFirst()).toBeNull();
 
   await show(NEWER_UNIFIED);
   await drag("removed", "added");

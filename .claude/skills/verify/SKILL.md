@@ -33,7 +33,7 @@ This prints:
 
 ```text
 page: https://github.com/microsoft/playwright/pull/1
-popup: "microsoft/playwright #1\nBabysit\nOpen thread\nCatch up\nHandle my comments\nImprove evidence\nReview requests"
+popup: "microsoft/playwright #1\nOpen thread\nBabysit\nCatch up\nHandle my comments\nImprove evidence\nReview requests"
 opened: https://app.t3.codes/new?pr=microsoft/playwright/1&prompt=Babysit%20this…
 { pr: 'microsoft/playwright/1', prompt: 'Babysit this pull request until…' }
 ```
@@ -66,7 +66,7 @@ node .claude/skills/verify/drive.ts https://github.com/microsoft/playwright/pull
   --drag 'Rebase=Babysit' --up 'Improve evidence' --remove Babysit --click 'Catch up'
 ```
 
-It prints `settings:` with Rebase, Open thread, Catch up, Improve evidence and
+It prints `settings:` with Open thread, Rebase, Catch up, Improve evidence and
 Handle my comments, and opens a link whose `prompt` starts with `Summarise`.
 
 An example of stored actions:
