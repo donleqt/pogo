@@ -10,7 +10,7 @@ A Chrome extension that opens the agent thread that owns the pull request in the
 - `lib/actions.ts` holds the actions, read from stored settings. Add an action by adding one entry to the list.
 - `lib/thread-bridge.ts` sends a message to a pull request's thread. Only this file knows T3 Code.
 
-The popup and the keyboard shortcut join the three. The settings screen (`entrypoints/options`) edits the stored actions. Add no other layers.
+The popup and the keyboard shortcut join the three. The settings screen (`entrypoints/options`) edits the stored actions and where threads open. Add no other layers.
 
 ## Rules
 

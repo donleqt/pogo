@@ -27,6 +27,7 @@ describe("actions", () => {
         "Babysit",
         "Babysit this pull request until it is ready to merge: https://github.com/octo-org/hello-world/pull/123",
       ],
+      ["Open thread", ""],
       [
         "Catch up",
         "Catch me up on this pull request: https://github.com/octo-org/hello-world/pull/123",

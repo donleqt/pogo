@@ -34,6 +34,7 @@ test("uses edited actions in the popup, also after a restart", async () => {
   await expectOrder(settings, [
     "Ask about these lines",
     "Rebase",
+    "Open thread",
     "Catch up",
     "Handle my comments",
     "Improve evidence",
@@ -62,7 +63,6 @@ test("adds, moves, removes and restores actions", async () => {
   await tab.getByLabel("Name").fill("Babysit");
   await tab.getByRole("button", { name: "Save" }).click();
   await expect(tab.getByText("Another action has this name.")).toBeVisible();
-  await expect(tab.getByText("Enter a message.")).toBeVisible();
   await expect(tab.getByLabel("Name")).toBeFocused();
   await tab.getByLabel("Name").fill("Rebase");
   await tab.getByLabel("Message").fill("Rebase {url}");
@@ -70,6 +70,7 @@ test("adds, moves, removes and restores actions", async () => {
   await expectOrder(tab, [
     "Ask about these lines",
     "Babysit",
+    "Open thread",
     "Catch up",
     "Handle my comments",
     "Improve evidence",
@@ -93,6 +94,7 @@ test("adds, moves, removes and restores actions", async () => {
   await expectOrder(tab, [
     "Ask about these lines",
     "Babysit",
+    "Open thread",
     "Catch up",
     "Handle my comments",
     "Rebase",
@@ -111,6 +113,7 @@ test("adds, moves, removes and restores actions", async () => {
     "Ask about these lines",
     "Catch up",
     "Babysit",
+    "Open thread",
     "Handle my comments",
     "Rebase",
     "Improve evidence",
@@ -134,10 +137,49 @@ test("adds, moves, removes and restores actions", async () => {
   await expectOrder(tab, [
     "Ask about these lines",
     "Babysit",
+    "Open thread",
     "Catch up",
     "Handle my comments",
     "Improve evidence",
   ]);
+
+  await context.close();
+});
+
+test("opens the desktop app without a message", async () => {
+  const { context, openPopup, settingsUrl, tab } = await launchExtension();
+  await tab.goto(settingsUrl);
+
+  await tab.getByRole("button", { name: "Edit Babysit" }).click();
+  await tab.getByLabel("Message").fill("");
+  await tab.getByRole("button", { name: "Save" }).click();
+  await expect(
+    tab.getByText("Opens the thread without a message.")
+  ).toHaveCount(2);
+  await expect(
+    tab.getByRole("radio", { name: "T3 Code in the browser" })
+  ).toBeChecked();
+  await tab.getByRole("radio", { name: "T3 Code desktop app" }).click();
+  await tab.reload();
+  await expect(
+    tab.getByRole("radio", { name: "T3 Code desktop app" })
+  ).toBeChecked();
+
+  await tab.goto("https://github.com/octo-org/hello-world/pull/123");
+  const popup = await openPopup();
+  await expect
+    .poll(() => popup("document.querySelectorAll('button')[1]?.innerText"))
+    .toBe("Babysit");
+  // The link would start the real app, so this records it instead of opening it.
+  expect(
+    await popup(
+      "globalThis.record = ({ url }) => { document.title = url; }; [globalThis.browser, chrome].filter(Boolean).every(({ tabs }) => { tabs.create = record; return tabs.create === record; })"
+    )
+  ).toBe(true);
+  await popup("document.querySelectorAll('button')[1].click()");
+  await expect
+    .poll(() => popup("document.title"))
+    .toBe("t3code://new?pr=octo-org/hello-world/123");
 
   await context.close();
 });

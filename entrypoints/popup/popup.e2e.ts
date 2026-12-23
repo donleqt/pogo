@@ -31,7 +31,9 @@ test("jumps from a pull request to its thread", async () => {
         "[...document.querySelectorAll('button')].map((button) => button.innerText || button.ariaLabel).join()"
       )
     )
-    .toBe("Settings,Babysit,Catch up,Handle my comments,Improve evidence");
+    .toBe(
+      "Settings,Babysit,Open thread,Catch up,Handle my comments,Improve evidence"
+    );
 
   const opened = context.waitForEvent("page");
   await popup("document.querySelectorAll('button')[1].click()");

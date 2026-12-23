@@ -33,7 +33,7 @@ This prints:
 
 ```text
 page: https://github.com/microsoft/playwright/pull/1
-popup: "microsoft/playwright #1\nBabysit\nCatch up\nHandle my comments\nImprove evidence"
+popup: "microsoft/playwright #1\nBabysit\nOpen thread\nCatch up\nHandle my comments\nImprove evidence\nReview requests"
 opened: https://app.t3.codes/new?pr=microsoft/playwright/1&prompt=Babysit%20this…
 { pr: 'microsoft/playwright/1', prompt: 'Babysit this pull request until…' }
 ```
@@ -65,8 +65,8 @@ node .claude/skills/verify/drive.ts https://github.com/microsoft/playwright/pull
   --drag 'Rebase=Babysit' --up 'Improve evidence' --remove Babysit --click 'Catch up'
 ```
 
-It prints `settings:` with Rebase, Catch up, Improve evidence and Handle my
-comments, and opens a link whose `prompt` starts with `Summarise`.
+It prints `settings:` with Rebase, Open thread, Catch up, Improve evidence and
+Handle my comments, and opens a link whose `prompt` starts with `Summarise`.
 
 An example of stored actions:
 
@@ -100,6 +100,7 @@ node .claude/skills/verify/drive.ts "https://github.com/microsoft/playwright/com
 Cover each case the change touches:
 
 - **Pull request:** the popup lists the actions, and `pr` and `prompt` match.
+  `Open thread` has no `prompt`.
 - **Selected lines:** `--lines` and `--numbers`, each with `?diff=unified` and
   `?diff=split`, on the classic and the newer page. The message names the file,
   the lines and the link, and has no code in it.
@@ -113,6 +114,8 @@ Cover each case the change touches:
 - **Settings:** the printed list matches the change, and the popup lists the
   actions in the same order. Restoring the defaults and restarting the browser
   are covered by `entrypoints/options/options.e2e.ts`.
+- **Desktop app:** only the same e2e file covers it. The driver never chooses
+  it, because the link would start the real app.
 
 For a bug fix, run the same command on the base branch's build first and show
 that it fails there.

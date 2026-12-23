@@ -26,15 +26,25 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import {
+  Field,
+  FieldDescription,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+} from "@/components/ui/field";
+import {
   Item,
   ItemActions,
   ItemContent,
   ItemDescription,
   ItemTitle,
 } from "@/components/ui/item";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { toast } from "@/components/ui/toast";
 import type { Action } from "@/lib/actions";
 import { storedActions } from "@/lib/actions";
+import type { OpenIn } from "@/lib/thread-bridge";
+import { storedOpenIn } from "@/lib/thread-bridge";
 import { ActionForm } from "./action-form";
 
 /** Opens with the action to edit, or with nothing to add one. */
@@ -45,8 +55,15 @@ const confirmDialog = AlertDialogPrimitive.createHandle<Action | undefined>();
 const showFailure = () =>
   toast.add({ title: "Your change wasn’t saved. Try again.", type: "error" });
 
-export const App = ({ savedActions }: { savedActions: Action[] }) => {
+export const App = ({
+  savedActions,
+  savedOpenIn,
+}: {
+  savedActions: Action[];
+  savedOpenIn: OpenIn;
+}) => {
   const [actions, setActions] = useState(savedActions);
+  const [openIn, setOpenIn] = useState(savedOpenIn);
   const addButton = useRef<HTMLButtonElement>(null);
 
   const save = async (next: Action[]) => {
@@ -125,7 +142,7 @@ export const App = ({ savedActions }: { savedActions: Action[] }) => {
                     {action.label}
                   </ItemTitle>
                   <ItemDescription className="wrap-anywhere">
-                    {action.message}
+                    {action.message || "Opens the thread without a message."}
                   </ItemDescription>
                 </ItemContent>
                 <ItemActions className="gap-1">
@@ -160,6 +177,41 @@ export const App = ({ savedActions }: { savedActions: Action[] }) => {
           </EmptyHeader>
         </Empty>
       )}
+
+      <FieldSet>
+        <FieldLegend id="open-in">Open in</FieldLegend>
+        <RadioGroup
+          aria-describedby="open-in-help"
+          aria-labelledby="open-in"
+          onValueChange={async (next: OpenIn) => {
+            setOpenIn(next);
+            try {
+              await storedOpenIn.setValue(next);
+            } catch {
+              setOpenIn(openIn);
+              showFailure();
+            }
+          }}
+          value={openIn}
+        >
+          <Field orientation="horizontal">
+            <RadioGroupItem id="open-in-browser" value="browser" />
+            <FieldLabel htmlFor="open-in-browser">
+              T3 Code in the browser
+            </FieldLabel>
+          </Field>
+          <Field orientation="horizontal">
+            <RadioGroupItem id="open-in-desktop" value="desktop" />
+            <FieldLabel htmlFor="open-in-desktop">
+              T3 Code desktop app
+            </FieldLabel>
+          </Field>
+        </RadioGroup>
+        <FieldDescription id="open-in-help">
+          The desktop app must be installed. Chrome asks once for permission to
+          open it.
+        </FieldDescription>
+      </FieldSet>
 
       <DialogPrimitive.Root disablePointerDismissal handle={formDialog}>
         {({ payload: action }) => (

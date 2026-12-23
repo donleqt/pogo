@@ -27,6 +27,7 @@ const { positionals, values } = parseArgs({
     up: { type: "string" },
   },
 });
+const HANDLE = /^Reorder /u;
 const LINE = /:[LR]\d+$/u;
 const [address] = positionals;
 if (!address) {
@@ -210,7 +211,10 @@ const changeSettings = async (settings: Page) => {
   const capture = async (name: string) => {
     // Dialogs and rows take a moment to stop moving.
     await sleep(400);
-    await settings.screenshot({ path: join(values.out, `${name}.png`) });
+    await settings.screenshot({
+      fullPage: name.startsWith("settings"),
+      path: join(values.out, `${name}.png`),
+    });
   };
   const save = async (name: string, label: string, message: string) => {
     await settings.getByLabel("Name").fill(label);
@@ -267,7 +271,13 @@ const changeSettings = async (settings: Page) => {
   await capture("settings-dark");
   await settings.emulateMedia({ colorScheme: "light" });
   await capture("settings-light");
-  console.log("settings:", await settings.getByRole("group").allInnerTexts());
+  console.log(
+    "settings:",
+    await settings
+      .getByRole("group")
+      .filter({ has: settings.getByRole("button", { name: HANDLE }) })
+      .allInnerTexts()
+  );
 };
 
 try {

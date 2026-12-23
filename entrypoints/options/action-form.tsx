@@ -18,17 +18,6 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { Action } from "@/lib/actions";
 
-const findProblems = (
-  { label, message }: Action,
-  takenLabels: string[]
-): { label?: string; message?: string } => ({
-  ...(label ? {} : { label: "Enter a name." }),
-  ...(takenLabels.includes(label)
-    ? { label: "Another action has this name." }
-    : {}),
-  ...(message ? {} : { message: "Enter a message." }),
-});
-
 export const ActionForm = ({
   action,
   onSave,
@@ -38,7 +27,7 @@ export const ActionForm = ({
   onSave: (action: Action) => Promise<void>;
   takenLabels: string[];
 }) => {
-  const [problems, setProblems] = useState<ReturnType<typeof findProblems>>({});
+  const [problem, setProblem] = useState<string>();
   const [failed, setFailed] = useState(false);
 
   return (
@@ -55,13 +44,14 @@ export const ActionForm = ({
           // A blank line at the end is where the user types, so it stays.
           message: String(fields.get("message")).trimStart(),
         };
-        const found = findProblems(edited, takenLabels);
-        setProblems(found);
-        const [firstProblem] = Object.keys(found);
-        if (firstProblem) {
-          form.querySelector<HTMLElement>(`[name=${firstProblem}]`)?.focus();
+        if (!edited.label || takenLabels.includes(edited.label)) {
+          setProblem(
+            edited.label ? "Another action has this name." : "Enter a name."
+          );
+          form.querySelector<HTMLElement>("[name=label]")?.focus();
           return;
         }
+        setProblem(undefined);
         try {
           await onSave(edited);
         } catch {
@@ -78,23 +68,22 @@ export const ActionForm = ({
         </Alert>
       ) : null}
       <FieldGroup>
-        <Field data-invalid={Boolean(problems.label)}>
+        <Field data-invalid={Boolean(problem)}>
           <FieldLabel htmlFor="label">Name</FieldLabel>
           <Input
             aria-describedby="label-error"
-            aria-invalid={Boolean(problems.label)}
+            aria-invalid={Boolean(problem)}
             autoComplete="off"
             defaultValue={action?.label}
             id="label"
             name="label"
           />
-          <FieldError id="label-error">{problems.label}</FieldError>
+          <FieldError id="label-error">{problem}</FieldError>
         </Field>
-        <Field data-invalid={Boolean(problems.message)}>
+        <Field>
           <FieldLabel htmlFor="message">Message</FieldLabel>
           <Textarea
-            aria-describedby="message-help message-error"
-            aria-invalid={Boolean(problems.message)}
+            aria-describedby="message-help"
             className="max-h-60"
             defaultValue={action?.message}
             id="message"
@@ -103,9 +92,9 @@ export const ActionForm = ({
           <FieldDescription id="message-help">
             {"{url}"} becomes the pull request’s address. {"{file}"},{" "}
             {"{lines}"} and {"{link}"} name the lines you selected, so the
-            action shows only when you select some.
+            action shows only when you select some. Leave the message empty to
+            just open the thread.
           </FieldDescription>
-          <FieldError id="message-error">{problems.message}</FieldError>
         </Field>
       </FieldGroup>
       <DialogFooter>

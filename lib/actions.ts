@@ -8,7 +8,8 @@ export interface Action {
   /**
    * `{url}` becomes the address of the page. `{file}`, `{lines}` and `{link}`
    * become the lines selected in the diff. An action that uses one of those
-   * three shows only when lines are selected.
+   * three shows only when lines are selected. An empty message opens the
+   * thread and drafts nothing.
    */
   message: string;
 }
@@ -35,6 +36,7 @@ export const storedActions = storage.defineItem<Action[]>("local:actions", {
       label: "Babysit",
       message: "Babysit this pull request until it is ready to merge: {url}",
     },
+    { appliesTo: "pull-request", label: "Open thread", message: "" },
     {
       appliesTo: "pull-request",
       label: "Catch up",

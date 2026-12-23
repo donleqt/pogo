@@ -35,11 +35,14 @@ Pogo works with GitHub and [T3 Code](https://t3.codes).
 
 - **Ask about these lines**: drafts a message with the file, the lines and a link, ready for your question. Drag over code in the diff or click line numbers first; it shows only when lines are selected.
 - **Babysit**: asks the thread to look after the pull request until it is ready to merge.
+- **Open thread**: opens the thread without a message.
 - **Catch up**: asks for a summary of where the pull request stands.
 - **Handle my comments**: asks the thread to deal with the open review comments.
 - **Improve evidence**: asks for better proof that the change works.
 
 Add, edit, reorder or remove actions in the settings, behind the gear in the popup. An update never changes a list you edited. To get a new action, add it yourself or restore the defaults.
+
+**Open in**, also in the settings, picks T3 Code in the browser or the desktop app.
 
 **Review requests** in the popup opens GitHub's list of pull requests waiting for your review.
 
@@ -49,7 +52,8 @@ Press <kbd>Alt</kbd>+<kbd>P</kbd> to run the first action in the popup. Change t
 
 Pogo reads the address of the tab you are on and, on a pull request, which
 lines are selected in the diff. It reads them only when you open it or press
-its shortcut. Choosing an action opens a link in your agent app that contains
-the pull request address and the drafted message. The message can name the file
-and the lines you selected, never the code in them. Pogo sends nothing else
-anywhere. No analytics, no tracking, no account.
+its shortcut. Choosing an action opens a link that contains the pull request
+address and the drafted message, if the action has one. The link goes to T3
+Code's website or, if you choose the desktop app, straight to the app. The
+message can name the file and the lines you selected, never the code in them.
+Pogo sends nothing else anywhere. No analytics, no tracking, no account.
