@@ -13,6 +13,7 @@ const { positionals, values } = parseArgs({
     actions: { type: "string" },
     add: { type: "string" },
     as: { type: "string" },
+    ask: { type: "string" },
     click: { type: "string" },
     drag: { type: "string" },
     edit: { type: "string" },
@@ -65,15 +66,8 @@ const listPages = async (browser: CDPSession) =>
     ({ type }) => type === "page"
   );
 
-/** Clicks Pogo in the toolbar, prints what the popup says and captures it. */
-const openPopup = async (browser: CDPSession, extensionId: string) => {
-  const { targetInfos: tabs } = await browser.send("Target.getTargets", {
-    filter: [{ type: "tab" }],
-  });
-  await browser.send("Extensions.triggerAction", {
-    id: extensionId,
-    targetId: tabs[0]?.targetId ?? "",
-  });
+/** Waits for the popup, prints what it says and captures it. */
+const readPopup = async (browser: CDPSession) => {
   const target = await poll(async () =>
     (await listPages(browser)).find(({ url }) => url.endsWith("/popup.html"))
   );
@@ -103,21 +97,38 @@ const openPopup = async (browser: CDPSession, extensionId: string) => {
     "popup:",
     JSON.stringify(await poll(() => evaluate("document.body.innerText")))
   );
-  for (const scheme of ["light", "dark"]) {
-    // biome-ignore lint/performance/noAwaitInLoops: one popup, one scheme at a time
-    await send("Emulation.setEmulatedMedia", {
-      features: [{ name: "prefers-color-scheme", value: scheme }],
-    });
-    // The buttons fade to the new colours.
-    await sleep(400);
-    const { data } = await send("Page.captureScreenshot");
-    writeFileSync(
-      join(values.out, `popup-${scheme}.png`),
-      Buffer.from(data, "base64")
-    );
-  }
+  const capture = async (name: string) => {
+    for (const scheme of ["dark", "light"]) {
+      // biome-ignore lint/performance/noAwaitInLoops: one popup, one scheme at a time
+      await send("Emulation.setEmulatedMedia", {
+        features: [{ name: "prefers-color-scheme", value: scheme }],
+      });
+      // The buttons fade to the new colours.
+      await sleep(400);
+      const { data } = await send("Page.captureScreenshot");
+      writeFileSync(
+        join(values.out, `${name}-${scheme}.png`),
+        Buffer.from(data, "base64")
+      );
+    }
+  };
+  await capture("popup");
 
   return {
+    ask: async (question: string) => {
+      if (!(await evaluate("document.activeElement.matches('textarea')"))) {
+        throw new Error("The popup has no focused box");
+      }
+      await send("Input.insertText", { text: question });
+      await capture("asked");
+      await send("Input.dispatchKeyEvent", {
+        code: "Enter",
+        key: "Enter",
+        text: "\r",
+        type: "keyDown",
+        windowsVirtualKeyCode: 13,
+      });
+    },
     click: async (name: string) => {
       if (
         !(await evaluate(
@@ -139,6 +150,18 @@ const openPopup = async (browser: CDPSession, extensionId: string) => {
       );
     },
   };
+};
+
+/** Clicks Pogo in the toolbar. */
+const openPopup = async (browser: CDPSession, extensionId: string) => {
+  const { targetInfos: tabs } = await browser.send("Target.getTargets", {
+    filter: [{ type: "tab" }],
+  });
+  await browser.send("Extensions.triggerAction", {
+    id: extensionId,
+    targetId: tabs[0]?.targetId ?? "",
+  });
+  return readPopup(browser);
 };
 
 /** Splits `<name>=<rest>` at the first equals sign. */
@@ -339,14 +362,19 @@ try {
       type: "rawKeyDown",
       windowsVirtualKeyCode: 80,
     });
+    if (values.ask) {
+      await (await readPopup(browser)).ask(values.ask);
+    }
   } else {
     const popup = await openPopup(browser, extensionId);
-    if (values.click) {
+    if (values.ask) {
+      await popup.ask(values.ask);
+    } else if (values.click) {
       await popup.click(values.click);
     }
   }
 
-  if (values.click || values.shortcut) {
+  if (values.ask || values.click || values.shortcut) {
     const opened = await poll(async () =>
       (await listPages(browser)).find(
         ({ url }) => url.startsWith("https:") && url !== tab.url()

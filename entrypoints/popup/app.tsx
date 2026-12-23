@@ -10,10 +10,11 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import type { Action } from "@/lib/actions";
-import { buildMessage } from "@/lib/actions";
+import { asksQuestion, buildMessage } from "@/lib/actions";
 import type { PullRequest } from "@/lib/page-context";
 import { REVIEW_REQUESTS } from "@/lib/page-context";
 import { sendToThread } from "@/lib/thread-bridge";
+import { QuestionBox } from "./question-box";
 
 export const App = ({
   actions,
@@ -39,16 +40,26 @@ export const App = ({
     </header>
     {page && actions.length > 0 ? (
       <div className="flex flex-col gap-2">
-        {actions.map((action, index) => (
-          <Button
-            className="h-auto min-h-9 py-1.5 wrap-anywhere whitespace-normal"
-            key={action.label}
-            onClick={() => sendToThread(page, buildMessage(action, page))}
-            variant={index === 0 ? "default" : "outline"}
-          >
-            {action.label}
-          </Button>
-        ))}
+        {actions.map((action, index) =>
+          asksQuestion(action) ? (
+            <QuestionBox
+              action={action}
+              focused={action === actions.find(asksQuestion)}
+              key={action.label}
+              labelled={actions.filter(asksQuestion).length > 1}
+              page={page}
+            />
+          ) : (
+            <Button
+              className="h-auto min-h-9 py-1.5 wrap-anywhere whitespace-normal"
+              key={action.label}
+              onClick={() => sendToThread(page, buildMessage(action, page))}
+              variant={index === 0 ? "default" : "outline"}
+            >
+              {action.label}
+            </Button>
+          )
+        )}
       </div>
     ) : (
       <Empty className="p-4">

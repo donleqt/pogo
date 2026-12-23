@@ -8,14 +8,20 @@ export interface Action {
   /**
    * `{url}` becomes the address of the page. `{file}`, `{lines}` and `{link}`
    * become the lines selected in the diff. An action that uses one of those
-   * three shows only when lines are selected. An empty message opens the
-   * thread and drafts nothing.
+   * three shows only when lines are selected. `{question}` becomes what the user
+   * types in the popup. An empty message opens the thread and drafts nothing.
    */
   message: string;
 }
 
-const PLACEHOLDER = /\{(?<name>url|file|lines|link)\}/gu;
-const NEEDS_SELECTION = /\{(?:file|lines|link)\}/u;
+const PLACEHOLDER = /\{(?<name>url|file|lines|link|question)\}/gu;
+const SELECTION_PLACEHOLDER = /\{(?:file|lines|link)\}/u;
+
+export const asksQuestion = ({ message }: Action) =>
+  message.includes("{question}");
+
+export const namesSelection = ({ message }: Action) =>
+  SELECTION_PLACEHOLDER.test(message);
 
 /**
  * The defaults show until the user saves a change. From then on the list is
@@ -28,8 +34,7 @@ export const storedActions = storage.defineItem<Action[]>("local:actions", {
     {
       appliesTo: "pull-request",
       label: "Ask about these lines",
-      // The question goes below the blank line.
-      message: "About {file}, {lines}: {link}\n\n",
+      message: "About {file}, {lines}: {link}\n\n{question}",
     },
     {
       appliesTo: "pull-request",
@@ -58,14 +63,18 @@ export const storedActions = storage.defineItem<Action[]>("local:actions", {
 
 export const getActions = async (page: PullRequest | null) =>
   (await storedActions.getValue()).filter(
-    ({ appliesTo, message }) =>
-      appliesTo === page?.kind &&
-      (page.selection || !NEEDS_SELECTION.test(message))
+    (action) =>
+      action.appliesTo === page?.kind &&
+      (page.selection || !namesSelection(action))
   );
 
-export const buildMessage = (action: Action, page: PullRequest) =>
+export const buildMessage = (
+  action: Action,
+  page: PullRequest,
+  question = ""
+) =>
   action.message.replace(
     PLACEHOLDER,
-    (placeholder, name: "file" | "lines" | "link" | "url") =>
-      (name === "url" ? page.url : page.selection?.[name]) ?? placeholder
+    (placeholder, name: "file" | "lines" | "link" | "question" | "url") =>
+      ({ ...page.selection, question, url: page.url })[name] ?? placeholder
   );

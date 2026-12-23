@@ -8,7 +8,44 @@ const findPopup = async (browser: CDPSession) =>
     url.endsWith("/popup.html")
   )?.targetId;
 
-/** Clicks Pogo in the toolbar. Playwright has no page for a popup, so this returns a way to run code in it. */
+/** Waits for the popup. Playwright has no page for one, so this returns ways to run code and press keys in it. */
+const attachPopup = async (browser: CDPSession) => {
+  await expect.poll(() => findPopup(browser)).toBeDefined();
+  const { sessionId } = await browser.send("Target.attachToTarget", {
+    flatten: false,
+    targetId: (await findPopup(browser)) ?? "",
+  });
+
+  const send = async (method: string, params: object) => {
+    const reply = new Promise<string>((done) => {
+      browser.once("Target.receivedMessageFromTarget", ({ message }) =>
+        done(message)
+      );
+    });
+    await browser.send("Target.sendMessageToTarget", {
+      message: JSON.stringify({ id: 1, method, params }),
+      sessionId,
+    });
+    return JSON.parse(await reply).result;
+  };
+
+  return {
+    evaluate: async (expression: string): Promise<unknown> =>
+      (await send("Runtime.evaluate", { expression })).result.value,
+    pressEnter: (modifiers = 0) =>
+      send("Input.dispatchKeyEvent", {
+        code: "Enter",
+        key: "Enter",
+        modifiers,
+        text: "\r",
+        type: "keyDown",
+        windowsVirtualKeyCode: 13,
+      }),
+    type: (text: string) => send("Input.insertText", { text }),
+  };
+};
+
+/** Clicks Pogo in the toolbar. */
 const openPopup = async (browser: CDPSession, extensionId: string) => {
   const { targetInfos: tabs } = await browser.send("Target.getTargets", {
     filter: [{ type: "tab" }],
@@ -17,28 +54,7 @@ const openPopup = async (browser: CDPSession, extensionId: string) => {
     id: extensionId,
     targetId: tabs[0]?.targetId ?? "",
   });
-  await expect.poll(() => findPopup(browser)).toBeDefined();
-  const { sessionId } = await browser.send("Target.attachToTarget", {
-    flatten: false,
-    targetId: (await findPopup(browser)) ?? "",
-  });
-
-  return async (expression: string): Promise<unknown> => {
-    const reply = new Promise<string>((done) => {
-      browser.once("Target.receivedMessageFromTarget", ({ message }) =>
-        done(message)
-      );
-    });
-    await browser.send("Target.sendMessageToTarget", {
-      message: JSON.stringify({
-        id: 1,
-        method: "Runtime.evaluate",
-        params: { expression },
-      }),
-      sessionId,
-    });
-    return JSON.parse(await reply).result.result.value;
-  };
+  return attachPopup(browser);
 };
 
 /** Starts Chromium with the built extension. Reuse a profile folder to restart the same browser. */
@@ -70,7 +86,24 @@ export const launchExtension = async (profile = "") => {
     expectPopupClosed: () =>
       expect.poll(() => findPopup(browser)).toBeUndefined(),
     openPopup: () => openPopup(browser, extensionId),
+    /** Presses Alt+P on the page. */
+    pressShortcut: async () => {
+      // A key pressed while the extension still starts is lost.
+      await expect
+        .poll(() => worker.evaluate("chrome.commands.onCommand.hasListeners()"))
+        .toBe(true);
+      await (await context.newCDPSession(tab)).send("Input.dispatchKeyEvent", {
+        code: "KeyP",
+        key: "p",
+        modifiers: 1,
+        // macOS ignores the shortcut without its own code for P.
+        nativeVirtualKeyCode: 35,
+        type: "rawKeyDown",
+        windowsVirtualKeyCode: 80,
+      });
+    },
     settingsUrl: `chrome-extension://${extensionId}/options.html`,
     tab,
+    waitForPopup: () => attachPopup(browser),
   };
 };

@@ -11,6 +11,8 @@ export default defineConfig({
         suggested_key: { default: "Alt+P" },
       },
     },
+    // The shortcut opens the popup, which Chrome allows from this version.
+    minimum_chrome_version: "127",
     name: "Pogo: Open GitHub Pull Requests in T3 Code",
     permissions: ["activeTab", "scripting", "storage"],
   },

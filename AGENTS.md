@@ -7,7 +7,7 @@ A Chrome extension that opens the agent thread that owns the pull request in the
 `page context -> actions -> thread bridge`
 
 - `lib/page-context.ts` turns the current tab into typed facts. Only this file knows GitHub.
-- `lib/actions.ts` holds the actions, read from stored settings. Add an action by adding one entry to the list.
+- `lib/actions.ts` holds the actions, read from stored settings. Add an action by adding one entry to the list. One with `{question}` in its message shows as a text box.
 - `lib/thread-bridge.ts` sends a message to a pull request's thread. Only this file knows T3 Code.
 
 The popup and the keyboard shortcut join the three. The settings screen (`entrypoints/options`) edits the stored actions and where threads open. Add no other layers.

@@ -20,7 +20,7 @@ test("uses edited actions in the popup, also after a restart", async () => {
   const first = await launchExtension(profile);
   await first.tab.goto("https://github.com/octo-org/hello-world/pull/123");
   const opened = first.context.waitForEvent("page");
-  const firstPopup = await first.openPopup();
+  const { evaluate: firstPopup } = await first.openPopup();
   await expect
     .poll(() => firstPopup("Boolean(document.querySelector('button'))"))
     .toBe(true);
@@ -43,7 +43,7 @@ test("uses edited actions in the popup, also after a restart", async () => {
 
   const second = await launchExtension(profile);
   await second.tab.goto("https://github.com/octo-org/hello-world/pull/123");
-  const popup = await second.openPopup();
+  const { evaluate: popup } = await second.openPopup();
   await expect
     .poll(() => popup("document.querySelectorAll('button')[1]?.innerText"))
     .toBe("Rebase");
@@ -166,7 +166,7 @@ test("opens the desktop app without a message", async () => {
   ).toBeChecked();
 
   await tab.goto("https://github.com/octo-org/hello-world/pull/123");
-  const popup = await openPopup();
+  const { evaluate: popup } = await openPopup();
   await expect
     .poll(() => popup("document.querySelectorAll('button')[1]?.innerText"))
     .toBe("Babysit");

@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
-import { buildMessage, getActions, storedActions } from "./actions";
+import {
+  asksQuestion,
+  buildMessage,
+  getActions,
+  storedActions,
+} from "./actions";
 import type { PullRequest } from "./page-context";
 
 const pullRequest: PullRequest = {
@@ -57,7 +62,31 @@ describe("actions", () => {
     expect(ask && buildMessage(ask, page)).toBe(
       "About routes/$&/{link}.tsx, lines 3-5: https://github.com/octo-org/hello-world/pull/123/files#diff-0aR3-R5\n\n"
     );
+    expect(ask && buildMessage(ask, page, "Why {url}, not $&?")).toBe(
+      "About routes/$&/{link}.tsx, lines 3-5: https://github.com/octo-org/hello-world/pull/123/files#diff-0aR3-R5\n\nWhy {url}, not $&?"
+    );
     expect(next?.label).toBe("Babysit");
+  });
+
+  it("offers a question about the whole pull request without selected lines", async () => {
+    await storedActions.setValue([
+      { appliesTo: "pull-request", label: "Rebase", message: "Rebase it" },
+      {
+        appliesTo: "pull-request",
+        label: "Note",
+        message: "On {url}: {question}",
+      },
+    ]);
+
+    expect(
+      (await getActions(pullRequest)).map((action) => [
+        asksQuestion(action),
+        buildMessage(action, pullRequest, "ship it"),
+      ])
+    ).toEqual([
+      [false, "Rebase it"],
+      [true, "On https://github.com/octo-org/hello-world/pull/123: ship it"],
+    ]);
   });
 
   it("offers nothing on any other page", async () => {

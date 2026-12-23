@@ -41,6 +41,7 @@ opened: https://app.t3.codes/new?pr=microsoft/playwright/1&prompt=Babysit%20this
 | Option                      | Does                                                               |
 | --------------------------- | ------------------------------------------------------------------ |
 | `--click <name>`            | clicks that button in the popup; without it the popup is only read |
+| `--ask <question>`          | types in the focused box and presses Enter, instead of `--click`   |
 | `--shortcut`                | presses Alt+P on the page instead of opening the popup             |
 | `--lines <lines>`           | drags over code first                                              |
 | `--numbers <lines>`         | clicks line numbers first                                          |
@@ -81,11 +82,12 @@ renamed file goes by its new path. The page may need `/files` in its address:
 
 ```sh
 node .claude/skills/verify/drive.ts "https://github.com/microsoft/playwright/pull/42420/files?diff=split" \
-  --lines packages/playwright/src/reporters/perfetto.ts:R28..R30 --click 'Ask about these lines'
+  --lines packages/playwright/src/reporters/perfetto.ts:R28..R30 --ask 'Why a type?'
 ```
 
 The `prompt` starts with
-`About packages/playwright/src/reporters/perfetto.ts, lines 28-30:`.
+`About packages/playwright/src/reporters/perfetto.ts, lines 28-30:` and ends
+with the question.
 
 Signed out, GitHub shows a pull request's files on its classic page only, and a
 commit on the newer one. To test the newer page, open the commit under the pull
@@ -94,7 +96,7 @@ request's address:
 ```sh
 node .claude/skills/verify/drive.ts "https://github.com/microsoft/playwright/commit/1dea5150f4cb1ef1f394bd5423bd00423ff79e5c?diff=split" \
   --as https://github.com/microsoft/playwright/pull/42420/files \
-  --numbers packages/playwright/src/reporters/perfetto.ts:R28..R30 --click 'Ask about these lines'
+  --numbers packages/playwright/src/reporters/perfetto.ts:R28..R30 --ask 'Why a type?'
 ```
 
 Cover each case the change touches:
@@ -110,7 +112,8 @@ Cover each case the change touches:
   `https://github.com/microsoft/playwright/issues/30000`: the popup says
   `Nothing to do here` and `--shortcut` prints `opened: nothing`.
 - **Shortcut:** `--shortcut` opens the first action's link on a pull request.
-  Check this before you trust an `opened: nothing`.
+  Check this before you trust an `opened: nothing`. With lines selected it opens
+  the popup instead, so add `--ask`.
 - **Settings:** the printed list matches the change, and the popup lists the
   actions in the same order. Restoring the defaults and restarting the browser
   are covered by `entrypoints/options/options.e2e.ts`.
@@ -123,7 +126,8 @@ that it fails there.
 ## Capture
 
 Every run overwrites `page.png`, and a popup run also overwrites
-`popup-light.png` and `popup-dark.png`. A settings run adds `settings-light.png`
+`popup-light.png` and `popup-dark.png`. `--ask` adds `asked-light.png` and
+`asked-dark.png`, with the question typed. A settings run adds `settings-light.png`
 and `settings-dark.png`, and `add.png`, `edit.png`, `drag.png` and `remove.png`
 for the changes it makes. Give each run its own `--out` to keep
 both sides of a before and after. Look at each picture before you use it, and

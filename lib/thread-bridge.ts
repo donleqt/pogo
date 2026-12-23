@@ -8,6 +8,9 @@ const LINKS = {
   desktop: "t3code://new",
 };
 
+/** T3 Code refuses a link with a longer message. */
+export const MAX_MESSAGE_LENGTH = 8000;
+
 export type OpenIn = keyof typeof LINKS;
 
 /** Where threads open. */

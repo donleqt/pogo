@@ -3,6 +3,7 @@ import { CLASSIC_SPLIT, NEWER_UNIFIED } from "../../test/diff-page";
 import { launchExtension } from "../../test/extension";
 
 const FILES = "https://github.com/octo-org/hello-world/pull/123/files";
+const SHIFT = 8;
 const THREAD = /^https:\/\/app\.t3\.codes\//u;
 
 test("jumps from a pull request to its thread", async () => {
@@ -10,7 +11,7 @@ test("jumps from a pull request to its thread", async () => {
     await launchExtension();
 
   await tab.goto("https://github.com/octo-org/hello-world/issues/123");
-  const emptyPopup = await openPopup();
+  const { evaluate: emptyPopup } = await openPopup();
   await expect
     .poll(() => emptyPopup("document.body.innerText"))
     .toContain("Nothing to do here");
@@ -24,7 +25,7 @@ test("jumps from a pull request to its thread", async () => {
   await reviewTab.close();
 
   await tab.goto(FILES);
-  const popup = await openPopup();
+  const { evaluate: popup } = await openPopup();
   await expect
     .poll(() =>
       popup(
@@ -44,17 +45,36 @@ test("jumps from a pull request to its thread", async () => {
   await context.close();
 });
 
-test("asks about the lines selected in the diff", async () => {
-  const { context, expectPopupClosed, openPopup, tab } =
-    await launchExtension();
-  const show = async (html: string, hash = "") => {
-    await tab.goto("about:blank");
-    await tab.unroute(`${FILES}?w=1`);
-    await tab.route(`${FILES}?w=1`, (route) =>
-      route.fulfill({ body: html, contentType: "text/html" })
-    );
-    await tab.goto(`${FILES}?w=1${hash}`);
+/** Starts the browser with ways to show a diff and to read what the popup drafts. */
+const launchDiff = async () => {
+  const extension = await launchExtension();
+  const { context, expectPopupClosed, tab } = extension;
+  return {
+    ...extension,
+    /** Runs `send`, which acts in the popup, and returns the message it drafts. */
+    getDraft: async (send: () => Promise<unknown>) => {
+      const opened = context.waitForEvent("page");
+      await send();
+      const thread = await opened;
+      await expect(thread).toHaveURL(THREAD);
+      const message = new URL(thread.url()).searchParams.get("prompt");
+      await expectPopupClosed();
+      await thread.close();
+      return message;
+    },
+    show: async (html: string, hash = "") => {
+      await tab.goto("about:blank");
+      await tab.unroute(`${FILES}?w=1`);
+      await tab.route(`${FILES}?w=1`, (route) =>
+        route.fulfill({ body: html, contentType: "text/html" })
+      );
+      await tab.goto(`${FILES}?w=1${hash}`);
+    },
   };
+};
+
+test("asks about the lines selected in the diff", async () => {
+  const { context, getDraft, openPopup, show, tab } = await launchDiff();
   const drag = async (
     from: string,
     to: string,
@@ -67,20 +87,17 @@ test("asks about the lines selected in the diff", async () => {
     await tab.getByText(to, { exact: true }).hover({ position });
     await tab.mouse.up();
   };
-  /** Runs the first action and returns the message it drafts. */
+  /** Presses Enter in the box, or clicks the first action when there is none. */
   const runFirst = async () => {
     const popup = await openPopup();
     await expect
-      .poll(() => popup("document.querySelectorAll('button').length"))
+      .poll(() => popup.evaluate("document.querySelectorAll('button').length"))
       .toBeGreaterThan(1);
-    const opened = context.waitForEvent("page");
-    await popup("document.querySelectorAll('button')[1].click()");
-    const thread = await opened;
-    await expect(thread).toHaveURL(THREAD);
-    const message = new URL(thread.url()).searchParams.get("prompt");
-    await expectPopupClosed();
-    await thread.close();
-    return message;
+    return getDraft(
+      (await popup.evaluate("document.activeElement.matches('textarea')"))
+        ? popup.pressEnter
+        : () => popup.evaluate("document.querySelectorAll('button')[1].click()")
+    );
   };
 
   await show(CLASSIC_SPLIT);
@@ -112,6 +129,81 @@ test("asks about the lines selected in the diff", async () => {
   await show(NEWER_UNIFIED, "#diff-0bR4-R5");
   expect(await runFirst()).toBe(
     `About src/after.ts, lines 4-5: ${FILES}?w=1#diff-0bR4-R5\n\n`
+  );
+
+  await context.close();
+});
+
+test("types the question in the popup", async () => {
+  const { context, getDraft, openPopup, pressShortcut, show, waitForPopup } =
+    await launchDiff();
+
+  await show(NEWER_UNIFIED, "#diff-0bR4-R5");
+  await pressShortcut();
+  const popup = await waitForPopup();
+  await expect
+    .poll(() => popup.evaluate("document.activeElement.placeholder"))
+    .toBe("Ask about these lines");
+  expect(await popup.evaluate("document.body.textContent")).toContain(
+    "src/after.ts · lines 4-5"
+  );
+  await popup.type("Why keep {url}?");
+  await popup.pressEnter(SHIFT);
+  await popup.type("$& is odd");
+  expect(await getDraft(popup.pressEnter)).toBe(
+    `About src/after.ts, lines 4-5: ${FILES}?w=1#diff-0bR4-R5\n\nWhy keep {url}?\n$& is odd`
+  );
+
+  const full = await openPopup();
+  await expect
+    .poll(() => full.evaluate("document.activeElement.placeholder"))
+    .toBe("Ask about these lines");
+  await full.type("x".repeat(9000));
+  expect((await getDraft(full.pressEnter))?.length).toBe(8000);
+
+  await context.close();
+});
+
+test("keeps a saved list and boxes only its questions", async () => {
+  const { context, getDraft, openPopup, settingsUrl, show, tab } =
+    await launchDiff();
+  await tab.goto(settingsUrl);
+  await tab.evaluate(
+    `chrome.storage.local.set({ actions: ${JSON.stringify([
+      {
+        appliesTo: "pull-request",
+        label: "Ask",
+        message: "About {file}, {lines}: {link}\n\n",
+      },
+      {
+        appliesTo: "pull-request",
+        label: "Note",
+        message: "On {url}: {question}",
+      },
+    ])} })`
+  );
+
+  await show(NEWER_UNIFIED, "#diff-0bR4-R5");
+  const popup = await openPopup();
+  await expect
+    .poll(() =>
+      popup.evaluate("document.querySelectorAll('button')[1]?.innerText")
+    )
+    .toBe("Ask");
+  expect(
+    await getDraft(() =>
+      popup.evaluate("document.querySelectorAll('button')[1].click()")
+    )
+  ).toBe(`About src/after.ts, lines 4-5: ${FILES}?w=1#diff-0bR4-R5\n\n`);
+
+  await show(NEWER_UNIFIED);
+  const note = await openPopup();
+  await expect
+    .poll(() => note.evaluate("document.activeElement.placeholder"))
+    .toBe("Note");
+  await note.type("ship it");
+  expect(await getDraft(note.pressEnter)).toBe(
+    "On https://github.com/octo-org/hello-world/pull/123: ship it"
   );
 
   await context.close();

@@ -24,7 +24,7 @@ https://github.com/user-attachments/assets/ddfd5319-5a07-43e6-85cc-c5be1bce2caf
 
 ## Install
 
-Pogo works with GitHub and [T3 Code](https://t3.codes).
+Pogo works with GitHub and [T3 Code](https://t3.codes), in Chrome 127 or later.
 
 1. Download the zip from the [latest release](https://github.com/donleqt/pogo/releases/latest) and unzip it.
 2. Open `chrome://extensions` and turn on **Developer mode**.
@@ -33,20 +33,20 @@ Pogo works with GitHub and [T3 Code](https://t3.codes).
 
 ## Actions
 
-- **Ask about these lines**: drafts a message with the file, the lines and a link, ready for your question. Drag over code in the diff or click line numbers first; it shows only when lines are selected.
+- **Ask about these lines**: drafts your question with the file, the lines and a link. Drag over code in the diff or click line numbers first, then type the question in the popup.
 - **Babysit**: asks the thread to look after the pull request until it is ready to merge.
 - **Open thread**: opens the thread without a message.
 - **Catch up**: asks for a summary of where the pull request stands.
 - **Handle my comments**: asks the thread to deal with the open review comments.
 - **Improve evidence**: asks for better proof that the change works.
 
-Add, edit, reorder or remove actions in the settings, behind the gear in the popup. An update never changes a list you edited. To get a new action, add it yourself or restore the defaults.
+Add, edit, reorder or remove actions in the settings, behind the gear in the popup. An update never changes a list you edited. To get a new or changed action, edit the list yourself or restore the defaults.
 
 **Open in**, also in the settings, picks T3 Code in the browser or the desktop app.
 
 **Review requests** in the popup opens GitHub's list of pull requests waiting for your review.
 
-Press <kbd>Alt</kbd>+<kbd>P</kbd> to run the first action in the popup. Change the shortcut at `chrome://extensions/shortcuts`.
+Press <kbd>Alt</kbd>+<kbd>P</kbd> to run the first action in the popup, or to type its question. Change the shortcut at `chrome://extensions/shortcuts`.
 
 ## Privacy
 
@@ -55,5 +55,5 @@ lines are selected in the diff. It reads them only when you open it or press
 its shortcut. Choosing an action opens a link that contains the pull request
 address and the drafted message, if the action has one. The link goes to T3
 Code's website or, if you choose the desktop app, straight to the app. The
-message can name the file and the lines you selected, never the code in them.
-Pogo sends nothing else anywhere. No analytics, no tracking, no account.
+message can name the file and the lines you selected and has the question you
+type, never the code. Pogo sends nothing else anywhere. No analytics, no tracking, no account.
