@@ -20,7 +20,7 @@ Jump from the pull request you're looking at to the agent thread that owns it.
 
 ## Demo
 
-https://github.com/user-attachments/assets/1c230101-73a2-4283-9ce0-1e11a2e0be93
+https://github.com/user-attachments/assets/ddfd5319-5a07-43e6-85cc-c5be1bce2caf
 
 ## Install
 
