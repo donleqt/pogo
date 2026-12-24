@@ -1,0 +1,75 @@
+name: Store
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+      dry-run:
+        required: true
+        type: boolean
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, such as v0.3.0
+        required: true
+        type: string
+      dry-run:
+        description: Only check access, submit nothing
+        default: true
+        type: boolean
+
+permissions: {}
+
+jobs:
+  submit:
+    name: Submit ${{ inputs.tag }}${{ inputs.dry-run && ' (dry run)' || '' }}
+    runs-on: ubuntu-latest
+    environment: chrome-web-store
+    # A newer release replaces one that still waits for approval. A dry run never replaces a release.
+    concurrency:
+      group: chrome-web-store${{ inputs.dry-run && '-dry-run' || '' }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the release zip
+        run: |
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::The tag must look like v0.3.0."
+            exit 1
+          fi
+          gh release download "$TAG" --pattern "pogo-${TAG#v}-chrome.zip" --output release.zip
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          cache: false
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      # These ids are secrets because GitHub prints variables in the public log.
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        id: auth
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
+          access_token_lifetime: 300s
+          create_credentials_file: false
+          export_environment_variables: false
+      # Not `wxt submit`, which loads the build config and its plugins next to the token.
+      # Not through pnpm, which may install again before it runs a command.
+      - run: node_modules/.bin/wxt-publish-extension
+        env:
+          CHROME_API_VERSION: v2
+          CHROME_EXTENSION_ID: ggdgaencdhcoblgbpbegicfpkbbjenck
+          CHROME_PUBLISHER_ID: ${{ secrets.CHROME_PUBLISHER_ID }}
+          CHROME_SERVICE_ACCOUNT_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          CHROME_ZIP: release.zip
+          DRY_RUN: ${{ inputs.dry-run }}

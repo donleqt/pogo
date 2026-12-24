@@ -39,6 +39,8 @@ One switch, `lib/access.ts`, turns on both asking and the count. It is Chrome's 
 - `pnpm format` fixes lint and format errors.
 - `pnpm type-check`, `pnpm test` and `pnpm test:e2e` must pass.
 
+Releases go to the Chrome Web Store through `.github/workflows/store.yml`. Never approve its `chrome-web-store` deployment: that click is the owner's.
+
 Work is tracked in this repo's GitHub Issues.
 
 After opening a pull request, comment `@coderabbitai review` on it. CodeRabbit does not review this repo on its own.
