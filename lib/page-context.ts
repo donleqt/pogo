@@ -153,8 +153,11 @@ export const clearPickedLines = () => {
   }
 };
 
+/** The newer page shows a menu this wide at the right end of the line the pointer is on. */
+export const LINE_MENU_WIDTH = 28;
+
 /** Finds the code of the first or last selected line. Nothing while its row is not on the page. */
-const findCode = (link: string, end: "first" | "last") => {
+export const findCode = (link: string, end: "first" | "last") => {
   const {
     id,
     side,
@@ -196,12 +199,16 @@ export const selectAgain = (selection: Selection) => {
 };
 
 /**
- * Puts an element under the last selected line, in a row of its own and in
- * line with the code. The element leaves the page while that line is not on it.
+ * Puts an element under the first or last selected line, in a row of its own and
+ * in line with the code. The element leaves the page while that line is not on it.
  */
-export const placeUnder = (selection: Selection | null, element: Element) => {
+export const placeUnder = (
+  selection: Selection | null,
+  element: Element,
+  end: "first" | "last" = "last"
+) => {
   const placed = element.closest("tr");
-  const code = selection && findCode(selection.link, "last");
+  const code = selection && findCode(selection.link, end);
   const line = code?.closest("tr");
   if (line && placed?.previousElementSibling === line) {
     return;

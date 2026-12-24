@@ -38,7 +38,7 @@ To run a release by hand instead:
 
 ## Actions
 
-- **Ask agent**, on the page: drafts your question with the file, the lines and a link. Drag over code in the diff or click line numbers, then click **Ask agent** next to them. Turn it on in the popup or the settings.
+- **Ask agent**, on the page: drafts your question with the file, the lines and a link. Drag over code in the diff or click a line number, then click the **Ask agent** button that appears there. Turn it on in the popup or the settings.
 - **Open thread**: opens the thread without a message.
 - **Babysit**: asks the thread to look after the pull request until it is ready to merge.
 - **Catch up**: asks for a summary of where the pull request stands.

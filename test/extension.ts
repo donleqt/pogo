@@ -111,6 +111,15 @@ export const launchExtension = async ({
 
   return {
     allowGitHub,
+    /** Removes the shortcut, as a user can in Chrome's own settings. */
+    clearShortcut: async () => {
+      const settings = await context.newPage();
+      await settings.goto("chrome://extensions");
+      await settings.evaluate(
+        `chrome.developerPrivate.updateExtensionCommand({ commandName: "run-first-action", extensionId: "${extensionId}", keybinding: "" })`
+      );
+      await settings.close();
+    },
     context,
     expectBadge: (text: string) =>
       expect

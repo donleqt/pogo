@@ -60,8 +60,7 @@ test("asks about dragged lines and keeps the draft until it is done", async () =
       [...(CSS.highlights.get("pogo-lines") ?? [])].map(String)
     )
   ).toEqual(["new 12", "new 13"]);
-  await expect(tab.getByText("Not posted to GitHub")).toBeVisible();
-  const draft = tab.getByRole("button", { name: "Draft in thread" });
+  const draft = tab.getByRole("button", { name: "Draft in T3 Code" });
   await expect(draft).toBeDisabled();
 
   await tab.evaluate(() => {
@@ -110,6 +109,107 @@ test("asks about dragged lines and keeps the draft until it is done", async () =
   expect(await getDraft(() => draft.click())).toBe(
     `About src/first.ts, old lines 1-2: ${FILES}#diff-0aL1-L2\n\nWhy?`
   );
+  await context.close();
+});
+
+test("puts the button where the pointer let go", async () => {
+  const { askButton, context, field, show, tab } = await launch();
+  const wide =
+    "<style>table { border-collapse: collapse; width: 100% } .blob-code, [data-line-anchor] { height: 20px }</style>";
+  await tab.setViewportSize({ height: 400, width: 1920 });
+  const middle = async (text: string, left: number) => {
+    const box = await tab.getByText(text, { exact: true }).boundingBox();
+    return {
+      x: (box?.x ?? 0) + left,
+      y: (box?.y ?? 0) + (box?.height ?? 0) / 2,
+    };
+  };
+  /** Says where the button is, seen from a point, and that nothing covers it. */
+  const look = async (from: { x: number; y: number }) => {
+    await expect(askButton).toBeInViewport({ ratio: 1 });
+    // Playwright presses it only where nothing covers it.
+    await askButton.click({ trial: true });
+    const box = await askButton.boundingBox();
+    if (!box) {
+      throw new Error("There is no button");
+    }
+    return {
+      across: Math.round(
+        Math.max(box.x - from.x, from.x - box.x - box.width, 0)
+      ),
+      down: Math.round(
+        box.y > from.y
+          ? box.y - from.y
+          : Math.min(box.y + box.height - from.y, 0)
+      ),
+    };
+  };
+  const release = async (from: string, to: string, left: number) => {
+    await tab.getByText("Description").click();
+    // It may cover the line this drag starts on.
+    await expect(askButton).toHaveCount(0);
+    const start = await middle(from, 20);
+    const end = await middle(to, left);
+    await tab.mouse.move(start.x, start.y);
+    await tab.mouse.down();
+    await tab.mouse.move(end.x, end.y, { steps: 5 });
+    await tab.mouse.up();
+    return end;
+  };
+
+  for (const html of [CLASSIC_SPLIT, NEWER_UNIFIED]) {
+    const [first, middleLine, last] =
+      html === CLASSIC_SPLIT
+        ? ["new 11", "new 12", "new 13"]
+        : ["removed", "added", "kept"];
+    // biome-ignore lint/performance/noAwaitInLoops: one tab, one page at a time
+    await show(FILES, `${wide}${html}`);
+    expect(await look(await release(first, middleLine, 25))).toEqual({
+      across: 0,
+      down: 8,
+    });
+    // Up, at the first line. It is still there after the box was open.
+    const up = await release(last, middleLine, 2);
+    expect(await look(up)).toEqual({ across: 0, down: -8 });
+    await askButton.click();
+    await expect(field).toBeVisible();
+    await tab.keyboard.press("Escape");
+    expect(await look(up)).toEqual({ across: 0, down: -8 });
+    // Under the last line the file ends, so it goes beside the pointer.
+    expect(await look(await release(first, last, 25))).toEqual({
+      across: 8,
+      down: 0,
+    });
+  }
+
+  await show(FILES, `${wide}${CLASSIC_SPLIT}`);
+  const line = await middle("new 12", 10);
+  await tab.mouse.click(line.x, line.y, { clickCount: 3, delay: 20 });
+  expect((await look(line)).down).toBeGreaterThanOrEqual(8);
+  await expect(field).toHaveCount(0);
+
+  // Without a pointer it is at the start of the code.
+  await show(`${FILES}#diff-0bR4`, `${wide}${NEWER_UNIFIED}`);
+  const code = await tab.locator("[data-line-anchor$=R4]").boundingBox();
+  const button = await askButton.boundingBox();
+  expect(button?.x).toBeCloseTo(code?.x ?? 0, 0);
+  expect(button?.y).toBeCloseTo((code?.y ?? 0) + (code?.height ?? 0), 0);
+  await context.close();
+});
+
+test("shows the shortcut that is set", async () => {
+  const { askButton, clearShortcut, context, show, tab, worker } =
+    await launch();
+  await show(`${FILES}#diff-0bR4`, NEWER_UNIFIED);
+  await expect(askButton).toHaveText(
+    `Ask agent${await worker.evaluate(
+      "chrome.commands.getAll().then((all) => all.find(({ name }) => name === 'run-first-action').shortcut)"
+    )}`
+  );
+  await expect(askButton.locator("kbd")).toContainText("P");
+  await clearShortcut();
+  await tab.reload();
+  await expect(askButton).toHaveText("Ask agent");
   await context.close();
 });
 
@@ -186,7 +286,7 @@ test("keeps the question while GitHub redraws, and lets other lines take over", 
   await expect(field).toHaveValue("Why two?");
 
   // A question that just fits one line is too long for a range.
-  const draft = tab.getByRole("button", { name: "Draft in thread" });
+  const draft = tab.getByRole("button", { name: "Draft in T3 Code" });
   await field.fill("y".repeat(Number(await field.getAttribute("maxlength"))));
   await expect(draft).toBeEnabled();
   await tab.getByText("removed").click({ position: { x: 1, y: 5 } });
@@ -284,7 +384,7 @@ test("scrolls the whole box into view", async () => {
     .evaluate((line) => line.scrollIntoView({ block: "end" }));
   await askButton.click();
   await expect(
-    tab.getByRole("button", { name: "Draft in thread" })
+    tab.getByRole("button", { name: "Draft in T3 Code" })
   ).toBeInViewport({ ratio: 1 });
   await context.close();
 });

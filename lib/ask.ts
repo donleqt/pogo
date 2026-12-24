@@ -18,8 +18,12 @@ export interface Draft {
   page: PullRequest;
 }
 
-/** What the script on the page tells the background script. `isOn` is answered with whether the switch is on. */
-export type WorkerRequest = Draft | "isOn";
+/**
+ * What the script on the page tells the background script. `isOn` is answered
+ * with whether the switch is on, and `shortcut` with the keys that open the box,
+ * or nothing when none are set.
+ */
+export type WorkerRequest = Draft | "isOn" | "shortcut";
 
 /** Names the lines and links to them. The code itself never goes in. */
 export const buildQuestion = (

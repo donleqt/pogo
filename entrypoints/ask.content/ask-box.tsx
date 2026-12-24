@@ -1,4 +1,3 @@
-import { cn } from "cn";
 import { useEffect, useEffectEvent, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -7,20 +6,24 @@ const IS_MAC = navigator.platform.startsWith("Mac");
 
 /** Offers to ask about the lines next to it. */
 export const AskButton = ({
-  className,
   onClick,
+  shortcut,
 }: {
-  className?: string;
   onClick: () => void;
+  /** The keys that do the same, if there are any. */
+  shortcut?: string | undefined;
 }) => (
   <Button
-    className={cn("h-5 rounded-full px-2.5 leading-none", className)}
+    className="h-5 rounded-full px-2.5 leading-none"
     onClick={onClick}
     // Keeps the focus and the selected code where they are.
     onMouseDown={(event) => event.preventDefault()}
     size="xs"
   >
     Ask agent
+    {shortcut ? (
+      <kbd className="font-sans text-xs opacity-70">{shortcut}</kbd>
+    ) : null}
   </Button>
 );
 
@@ -138,17 +141,17 @@ export const AskBox = ({
             </Button>
           </>
         ) : (
-          <>
-            <span className="text-muted-foreground min-w-32 flex-1 text-xs">
-              Not posted to GitHub
-            </span>
-            <Button disabled={blocked} onClick={onDraft} size="sm">
-              Draft in thread
-              <kbd className="font-sans text-xs opacity-70">
-                {IS_MAC ? "⌘" : "Ctrl"} Enter
-              </kbd>
-            </Button>
-          </>
+          <Button
+            className="ml-auto"
+            disabled={blocked}
+            onClick={onDraft}
+            size="sm"
+          >
+            Draft in T3 Code
+            <kbd className="font-sans text-xs opacity-70">
+              {IS_MAC ? "⌘" : "Ctrl"} Enter
+            </kbd>
+          </Button>
         )}
       </div>
     </div>

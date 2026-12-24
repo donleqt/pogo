@@ -54,24 +54,6 @@ export const App = ({
           <SettingsIcon />
         </Button>
       </header>
-      {page ? (
-        <p className="bg-muted text-muted-foreground flex min-h-9 items-center justify-between gap-2 rounded-lg px-3 py-1 text-xs">
-          {on
-            ? "Select lines to ask about them"
-            : "Ask about lines on the page."}
-          {on ? null : (
-            // Chrome's prompt can close the popup. The background script still hears the answer.
-            <Button
-              className="text-foreground px-0"
-              onClick={() => turnOn()}
-              size="xs"
-              variant="link"
-            >
-              Turn on
-            </Button>
-          )}
-        </p>
-      ) : null}
       {page && actions.length > 0 ? (
         <div className="flex flex-col gap-2">
           {actions.map((action, index) => (
@@ -110,21 +92,25 @@ export const App = ({
           ) : null}
         </Empty>
       )}
-      <a
-        className={buttonVariants({
-          className: "text-muted-foreground",
-          size: "sm",
-          variant: "ghost",
-        })}
-        href={REVIEW_REQUESTS}
-        rel="noreferrer"
-        target="_blank"
-      >
-        Review requests
-        {reviewCount ? (
-          <Badge className="bg-red-600 text-white">{reviewCount}</Badge>
+      <footer className="text-muted-foreground flex *:flex-1">
+        <a
+          className={buttonVariants({ size: "sm", variant: "ghost" })}
+          href={REVIEW_REQUESTS}
+          rel="noreferrer"
+          target="_blank"
+        >
+          Review requests
+          {reviewCount ? (
+            <Badge className="bg-red-600 text-white">{reviewCount}</Badge>
+          ) : null}
+        </a>
+        {page && !on ? (
+          // Chrome's prompt can close the popup. The background script still hears the answer.
+          <Button onClick={() => turnOn()} size="sm" variant="ghost">
+            Turn on Ask agent
+          </Button>
         ) : null}
-      </a>
+      </footer>
     </main>
   );
 };

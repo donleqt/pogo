@@ -111,9 +111,8 @@ Cover each case the change touches:
   the lines and the link, and has no code in it.
 - **Text outside the diff:** with `--on --text`, `page.png` has no
   `Ask agent` button.
-- **The switch:** the popup says `Ask about lines on the page.` and offers
-  `Turn on`. With `--on` it says `Select lines to ask about them`. Open tabs,
-  a redraw and an update are covered by `entrypoints/ask.content/ask.e2e.ts`.
+- **The switch:** the popup offers `Turn on Ask agent` under the actions. With
+  `--on` that is gone. Open tabs, a redraw and an update are covered by `entrypoints/ask.content/ask.e2e.ts`.
 - **Any other page**, such as
   `https://github.com/microsoft/playwright/issues/30000`: the popup says
   `Nothing to do here` and `--shortcut` prints `opened: nothing`.

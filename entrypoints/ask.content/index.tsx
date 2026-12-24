@@ -51,6 +51,10 @@ export default defineContentScript({
       );
     });
 
+    // The page cannot read it. Without an answer the button only lacks the hint.
+    const shortcut: string | undefined = await browser.runtime
+      .sendMessage("shortcut" satisfies WorkerRequest)
+      .catch(() => undefined);
     const ui = await createShadowRootUi(ctx, {
       anchor: "body",
       // It goes under the selected lines once there are some.
@@ -60,7 +64,7 @@ export default defineContentScript({
       name: "pogo-ask",
       onMount: (container, _, host) => {
         const root = createRoot(container);
-        root.render(<App ctx={ctx} host={host} />);
+        root.render(<App ctx={ctx} host={host} shortcut={shortcut} />);
         return root;
       },
       onRemove: (root) => root?.unmount(),

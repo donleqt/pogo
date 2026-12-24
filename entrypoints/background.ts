@@ -20,6 +20,14 @@ export default defineBackground(() => {
   browser.runtime.onMessage.addListener((request: WorkerRequest, _, reply) => {
     if (request === "isOn") {
       isOn().then(reply);
+    } else if (request === "shortcut") {
+      browser.commands
+        .getAll()
+        .then((commands) =>
+          reply(
+            commands.find(({ name }) => name === "run-first-action")?.shortcut
+          )
+        );
     } else {
       sendToThread(request.page, request.message).then(() => reply());
     }

@@ -14,7 +14,7 @@ test("jumps from a pull request to its thread", async () => {
   await expect
     .poll(() => emptyPopup("document.body.innerText"))
     .toContain("Nothing to do here");
-  expect(await emptyPopup("document.body.innerText")).not.toContain("lines");
+  expect(await emptyPopup("document.body.innerText")).not.toContain("Turn on");
   const reviews = context.waitForEvent("page");
   await emptyPopup("setTimeout(() => document.querySelector('a').click())");
   const reviewTab = await reviews;
@@ -33,11 +33,11 @@ test("jumps from a pull request to its thread", async () => {
       )
     )
     .toBe(
-      "Settings,Turn on,Open thread,Babysit,Catch up,Handle my comments,Improve evidence"
+      "Settings,Open thread,Babysit,Catch up,Handle my comments,Improve evidence,Turn on Ask agent"
     );
 
   const opened = context.waitForEvent("page");
-  await popup("document.querySelectorAll('button')[2].click()");
+  await popup("document.querySelectorAll('button')[1].click()");
   const thread = await opened;
   await expect(thread).toHaveURL(LINK);
   await expectPopupClosed();
@@ -58,19 +58,24 @@ test("turns on from the popup, also when Chrome's prompt closes it", async () =>
 
   const off = await openPopup();
   await expect
-    .poll(() => off.evaluate("document.querySelector('main > p')?.innerText"))
-    .toBe("Ask about lines on the page.\nTurn on");
+    .poll(() => off.evaluate("document.querySelector('footer')?.innerText"))
+    .toBe("Review requests\nTurn on Ask agent");
   await expect(tab.getByRole("button", { name: "Ask agent" })).toHaveCount(0);
   await off.evaluate(
-    "document.querySelector('main > p button').click(); setTimeout(close)"
+    "document.querySelector('footer button').click(); setTimeout(close)"
   );
   await expectPopupClosed();
   await expect(tab.getByRole("button", { name: "Ask agent" })).toBeVisible();
 
   const on = await openPopup();
   await expect
-    .poll(() => on.evaluate("document.querySelector('main > p')?.innerText"))
-    .toBe("Select lines to ask about them");
+    .poll(() => on.evaluate("document.querySelector('footer')?.innerText"))
+    .toBe("Review requests");
+  expect(
+    await on.evaluate(
+      "document.querySelector('header').nextElementSibling.innerText"
+    )
+  ).toContain("Open thread");
 
   await context.close();
 });

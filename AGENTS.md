@@ -12,7 +12,7 @@ A Chrome extension that opens the agent thread that owns the pull request in the
 
 The popup and the keyboard shortcut join the three. The settings screen (`entrypoints/options`) edits the stored actions and where threads open.
 
-`entrypoints/ask.content` draws the "Ask agent" button and its box under the selected lines on GitHub, inside a shadow root. `lib/page-context.ts` reads the lines and finds the place. The background script passes the question to the thread bridge. `lib/ask.ts` adds the script to GitHub's pages and takes it away. The script names no `matches` of its own, because WXT turns them into access at install.
+`entrypoints/ask.content` draws the "Ask agent" button at the selected lines on GitHub, and its box under them, inside a shadow root. `lib/page-context.ts` reads the lines and finds their place on the page, and `spot.ts` puts the button next to the pointer. The background script passes the question to the thread bridge. `lib/ask.ts` adds the script to GitHub's pages and takes it away. The script names no `matches` of its own, because WXT turns them into access at install.
 
 `lib/review-count.ts` puts the number of waiting reviews on the icon. `lib/page-context.ts` reads it from GitHub.
 
