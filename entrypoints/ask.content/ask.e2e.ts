@@ -194,6 +194,27 @@ test("puts the button where the pointer let go", async () => {
   const button = await askButton.boundingBox();
   expect(button?.x).toBeCloseTo(code?.x ?? 0, 0);
   expect(button?.y).toBeCloseTo((code?.y ?? 0) + (code?.height ?? 0), 0);
+
+  // Picked upward by the numbers, it is above the number clicked last, also once GitHub draws the lines again.
+  await tab.locator("td:has(+ [data-line-anchor$=R4])").click();
+  await tab.evaluate(() => history.replaceState(null, "", "#diff-0bR4-R5"));
+  const expectAbove = () =>
+    expect
+      .poll(async () => {
+        const above = await askButton.boundingBox();
+        return above && [above.x, above.y + above.height];
+      })
+      .toEqual([code?.x, code?.y]);
+  await expectAbove();
+  await tab.evaluate(() => {
+    const rows = document.querySelector("tbody");
+    rows?.replaceChildren(
+      ...[...rows.children]
+        .filter((row) => !row.querySelector("pogo-ask"))
+        .map((row) => row.cloneNode(true))
+    );
+  });
+  await expectAbove();
   await context.close();
 });
 

@@ -17,11 +17,11 @@ Jump from the pull request you're looking at to the agent thread that owns it.
 
 </div>
 
-![Asking about selected lines in a pull request with Pogo](https://github.com/user-attachments/assets/d3b87d2e-aaa3-4054-945b-fce6842c3a95)
+![Asking about selected lines in a pull request with Pogo](https://github.com/user-attachments/assets/e27db72b-84d7-4b07-8c53-a46e4e324acd)
 
 ## Demo
 
-https://github.com/user-attachments/assets/160d72d7-221c-43f8-85d0-8dee6ba95b12
+https://github.com/user-attachments/assets/fbe52438-7734-41f6-ba43-68a280644cb1
 
 ## Install
 
