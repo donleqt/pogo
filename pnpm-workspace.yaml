@@ -1,3 +1,5 @@
 permissions:
   ultracite:
     skills: false
+overrides:
+  domutils@<4.1.0: ^4.1.2
