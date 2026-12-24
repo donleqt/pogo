@@ -178,9 +178,9 @@ export const findCode = (link: string, end: "first" | "last") => {
 export const findSelectedCode = ({ link }: Selection) => {
   const last = findCode(link, "last");
   const rows = [...(last?.closest("table")?.rows ?? [])];
-  const from = rows.findIndex((row) =>
-    row.contains(findCode(link, "first") ?? null)
-  );
+  // Looked up once, because it searches the whole page.
+  const first = findCode(link, "first") ?? null;
+  const from = rows.findIndex((row) => row.contains(first));
   return last && from !== -1
     ? rows
         .slice(from, rows.findIndex((row) => row.contains(last)) + 1)
