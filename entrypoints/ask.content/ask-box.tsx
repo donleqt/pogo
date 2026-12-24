@@ -1,3 +1,4 @@
+import { PencilIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -14,7 +15,8 @@ export const AskButton = ({
   shortcut?: string | undefined;
 }) => (
   <Button
-    className="h-5 rounded-full px-2.5 leading-none"
+    // The light ring is its edge on every line color. Hover and press darken the gradient, never the text.
+    className="text-brand-foreground focus-visible:outline-foreground h-5 rounded-full border-0 bg-(image:--brand) bg-white px-2.5 leading-none bg-blend-multiply shadow-sm ring-1 shadow-black/40 ring-white/70 outline-offset-2 hover:bg-neutral-300 focus-visible:ring-1 focus-visible:ring-white/70 focus-visible:outline-2 focus-visible:outline-solid active:bg-neutral-400"
     onClick={onClick}
     // Keeps the focus and the selected code where they are.
     onMouseDown={(event) => event.preventDefault()}
@@ -22,12 +24,12 @@ export const AskButton = ({
   >
     Ask agent
     {shortcut ? (
-      <kbd className="font-sans text-xs opacity-70">{shortcut}</kbd>
+      <kbd className="font-sans text-xs font-normal">{shortcut}</kbd>
     ) : null}
   </Button>
 );
 
-/** Takes a question about some lines. Once it is drafted, it can open the same draft again. */
+/** Takes a question about some lines. Once it is drafted, only editing it lets it be drafted again. */
 export const AskBox = ({
   drafted,
   lines,
@@ -36,7 +38,8 @@ export const AskBox = ({
   onClose,
   onDone,
   onDraft,
-  onReopen,
+  onEdit,
+  onOpenThread,
   question,
 }: {
   /** Says where the draft went. Nothing until there is one. */
@@ -47,10 +50,12 @@ export const AskBox = ({
   onClose: () => void;
   onDone: () => void;
   onDraft: () => void;
-  onReopen?: () => void;
+  onEdit: () => void;
+  onOpenThread?: () => void;
   question: string;
 }) => {
   const box = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
   // A kept question can be too long once it is about other lines.
   const blocked =
     !question.trim() ||
@@ -97,10 +102,13 @@ export const AskBox = ({
     box.current?.scrollIntoView({ block: "nearest" });
   }, []);
 
-  // Not on a button, which a held Enter would press.
   useEffect(() => {
     if (drafted) {
+      // Not on a button, which a held Enter would press.
       box.current?.focus({ preventScroll: true });
+    } else {
+      // Typing goes on after the text that is already there.
+      field.current?.setSelectionRange(-1, -1);
     }
   }, [drafted]);
 
@@ -111,9 +119,21 @@ export const AskBox = ({
       tabIndex={-1}
     >
       {drafted ? (
-        <p className="text-muted-foreground max-h-40 overflow-y-auto wrap-anywhere whitespace-pre-wrap">
-          {question.trim()}
-        </p>
+        <div className="flex items-start gap-2">
+          <p className="text-muted-foreground max-h-40 min-w-0 flex-1 overflow-y-auto wrap-anywhere whitespace-pre-wrap">
+            {question.trim()}
+          </p>
+          <Button
+            aria-label="Edit question"
+            className="text-muted-foreground"
+            onClick={onEdit}
+            size="icon-xs"
+            title="Edit question"
+            variant="ghost"
+          >
+            <PencilIcon />
+          </Button>
+        </div>
       ) : (
         <Textarea
           aria-label={`Ask about ${lines}`}
@@ -122,6 +142,7 @@ export const AskBox = ({
           maxLength={maxLength}
           onChange={(event) => onChange(event.target.value)}
           placeholder={`Ask about ${lines}`}
+          ref={field}
           value={question}
         />
       )}
@@ -131,9 +152,9 @@ export const AskBox = ({
             <span className="min-w-32 flex-1" role="status">
               {drafted}
             </span>
-            {onReopen ? (
-              <Button onClick={onReopen} size="sm" variant="outline">
-                Reopen
+            {onOpenThread ? (
+              <Button onClick={onOpenThread} size="sm" variant="outline">
+                Open thread
               </Button>
             ) : null}
             <Button onClick={onDone} size="sm" variant="ghost">

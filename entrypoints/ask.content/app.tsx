@@ -52,6 +52,7 @@ export const App = ({
   const released = useRef<Release | null>(null);
   /** Whether this press changed what is selected. A click on a button of GitHub's does not. */
   const reselected = useRef<boolean>(false);
+  const sending = useRef<boolean>(false);
   const settled = useRef<boolean>(false);
   const typing = useRef<boolean>(false);
 
@@ -103,8 +104,16 @@ export const App = ({
 
   /** Reads which lines are selected. An open box stays until those are other lines. */
   const read = useEffectEvent(() => {
-    // Without a selection, the file its address points at may still be loading.
-    if (pressed.current || (settled.current && selection)) {
+    if (
+      pressed.current ||
+      (settled.current &&
+        // Without one, the file its address points at may still be loading.
+        selection &&
+        // Dragged lines are no longer selected once GitHub redraws them, and no event says so.
+        (step !== "button" ||
+          selection.link === location.href ||
+          !getSelection()?.isCollapsed))
+    ) {
       return;
     }
     settled.current = true;
@@ -265,11 +274,20 @@ export const App = ({
   }
 
   const draft = async () => {
-    await browser.runtime.sendMessage({
-      message: buildQuestion(selection, question),
-      page,
-    } satisfies WorkerRequest);
-    finish(selection, question);
+    // A double click would draft it twice.
+    if (sending.current) {
+      return;
+    }
+    sending.current = true;
+    try {
+      await browser.runtime.sendMessage({
+        message: buildQuestion(selection, question),
+        page,
+      } satisfies WorkerRequest);
+      finish(selection, question);
+    } finally {
+      sending.current = false;
+    }
   };
 
   return (
@@ -312,7 +330,13 @@ export const App = ({
               clearPickedLines();
             }}
             onDraft={draft}
-            onReopen={draft}
+            onEdit={() => setStep("question")}
+            onOpenThread={() =>
+              browser.runtime.sendMessage({
+                message: "",
+                page,
+              } satisfies WorkerRequest)
+            }
             question={question}
           />
         </div>

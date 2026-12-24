@@ -95,10 +95,6 @@ test("asks about dragged lines and keeps the draft until it is done", async () =
     message
   );
   await expect(tab.getByRole("status")).toHaveText("Opened in T3 Code");
-  expect(
-    await getDraft(() => tab.getByRole("button", { name: "Reopen" }).click())
-  ).toBe(message);
-
   await tab.getByRole("button", { name: "Done" }).click();
   await expect(tab.getByRole("status")).toHaveCount(0);
   await expect(askButton).toHaveCount(0);
@@ -109,6 +105,53 @@ test("asks about dragged lines and keeps the draft until it is done", async () =
   expect(await getDraft(() => draft.click())).toBe(
     `About src/first.ts, old lines 1-2: ${FILES}#diff-0aL1-L2\n\nWhy?`
   );
+  await context.close();
+});
+
+test("drafts a question once, and again only after an edit", async () => {
+  const { askButton, context, field, getDraft, show, tab } = await launch();
+  const threads: Page[] = [];
+  context.on("page", (page) => threads.push(page));
+  await show(`${FILES}#diff-0bR4`, NEWER_UNIFIED);
+  await askButton.click();
+  await field.fill("Why?");
+  const about = `About src/after.ts, line 4: ${FILES}#diff-0bR4\n\n`;
+  const draft = tab.getByRole("button", { name: "Draft in T3 Code" });
+  expect(await getDraft(() => draft.dblclick())).toBe(`${about}Why?`);
+  await tab.bringToFront();
+  const status = tab.getByRole("status");
+  await expect(status).toHaveText("Opened in T3 Code");
+  await expect(draft).toHaveCount(0);
+  expect(
+    await getDraft(() =>
+      tab.getByRole("button", { name: "Open thread" }).click()
+    )
+  ).toBeNull();
+  await expect(status).toHaveText("Opened in T3 Code");
+  expect(threads).toHaveLength(2);
+
+  // Closed and opened again, it has the text, ready to draft.
+  await tab.keyboard.press("Escape");
+  await expect(status).toHaveCount(0);
+  await askButton.click();
+  await expect(field).toHaveValue("Why?");
+  expect(await getDraft(() => draft.click())).toBe(`${about}Why?`);
+
+  await expect(status).toHaveText("Opened in T3 Code");
+  await tab.bringToFront();
+  await tab.keyboard.press("Tab");
+  const edit = tab.getByRole("button", { name: "Edit question" });
+  await expect(edit).toBeFocused();
+  await tab.keyboard.press("Enter");
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("Why?");
+  await expect(draft).toBeEnabled();
+  expect(threads).toHaveLength(3);
+  await tab.keyboard.type(" And how?");
+  expect(await getDraft(() => draft.click())).toBe(`${about}Why? And how?`);
+  await edit.click();
+  await expect(field).toHaveValue("Why? And how?");
+  expect(threads).toHaveLength(4);
   await context.close();
 });
 
@@ -304,6 +347,24 @@ test("keeps the question while GitHub redraws, and lets other lines take over", 
   await tab.getByText("removed").click({ clickCount: 3 });
   await askButton.click();
   await expect(field).toHaveAttribute("placeholder", "Ask about old line 4");
+  await expect(field).toHaveValue("Why two?");
+
+  // Dragged lines that GitHub draws again are not selected any more.
+  await tab.keyboard.press("Escape");
+  await expect(askButton).toBeVisible();
+  await tab.evaluate(() => history.replaceState(null, "", location.pathname));
+  await tab.getByText("Description").click();
+  await expect(askButton).toHaveCount(0);
+  await tab.getByText("removed").click({ clickCount: 3 });
+  await expect(askButton).toBeVisible();
+  await tab.evaluate(() => {
+    for (const row of document.querySelectorAll("tr:not(:has(pogo-ask))")) {
+      row.replaceWith(row.cloneNode(true));
+    }
+  });
+  await expect(askButton).toHaveCount(0);
+  await tab.getByText("removed").click({ clickCount: 3 });
+  await askButton.click();
   await expect(field).toHaveValue("Why two?");
 
   // A question that just fits one line is too long for a range.

@@ -33,6 +33,7 @@ const Sample = () => {
             setStep("button");
           }}
           onDraft={() => setStep("drafted")}
+          onEdit={() => setStep("question")}
           question={question}
         />
       )}

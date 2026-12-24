@@ -26,6 +26,7 @@
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary: var(--primary);
+  --color-brand-foreground: var(--brand-foreground);
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
@@ -53,6 +54,9 @@
 :root,
 :host,
 .pogo {
+  /* The icon's own colors. Only for the button that asks about lines. */
+  --brand: linear-gradient(to bottom right, #8b3dff, #2f4bf0);
+  --brand-foreground: #fff;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
