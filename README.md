@@ -34,6 +34,7 @@ To run a release by hand instead:
 1. Download the zip from the [latest release](https://github.com/donleqt/pogo/releases/latest) and unzip it.
 2. Open `chrome://extensions` and turn on **Developer mode**.
 3. Click **Load unpacked** and pick the unzipped folder.
+4. Pin Pogo to the toolbar.
 
 ## Actions
 
