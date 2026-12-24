@@ -2,6 +2,7 @@
 
 # <img align="top" width="44" src="assets/icon.svg" alt=""> Pogo
 
+[![Chrome Web Store](https://img.shields.io/chrome-web-store/v/ggdgaencdhcoblgbpbegicfpkbbjenck?label=chrome%20web%20store&labelColor=black&color=6d3bf5)](https://chromewebstore.google.com/detail/ggdgaencdhcoblgbpbegicfpkbbjenck)
 [![release](https://img.shields.io/github/v/release/donleqt/pogo?labelColor=black&color=6d3bf5)](https://github.com/donleqt/pogo/releases/latest)
 [![CI](https://github.com/donleqt/pogo/actions/workflows/ci.yml/badge.svg)](https://github.com/donleqt/pogo/actions/workflows/ci.yml)
 [![license | MIT](https://img.shields.io/badge/license-MIT-6d3bf5?labelColor=black)](LICENSE)
@@ -25,6 +26,10 @@ https://github.com/user-attachments/assets/a15ca8f4-481b-4847-92db-4ec4de0d7808
 ## Install
 
 Pogo works with GitHub and [T3 Code](https://t3.codes), in Chrome 127 or later.
+
+[Add Pogo from the Chrome Web Store](https://chromewebstore.google.com/detail/ggdgaencdhcoblgbpbegicfpkbbjenck), then pin it to the toolbar.
+
+To run a release by hand instead:
 
 1. Download the zip from the [latest release](https://github.com/donleqt/pogo/releases/latest) and unzip it.
 2. Open `chrome://extensions` and turn on **Developer mode**.
