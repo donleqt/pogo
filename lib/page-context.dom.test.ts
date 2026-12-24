@@ -200,6 +200,12 @@ describe("findFile", () => {
     expect(findFile(buildFilePage(lines, { signedIn: true }))).toEqual(file);
   });
 
+  it("leaves out Windows line endings, which a diff does not show", () => {
+    expect(
+      findFile(buildFilePage(lines.map((line) => `${line}\r`))).code
+    ).toEqual(lines);
+  });
+
   it("knows a document from code", () => {
     expect(findFile(buildFilePage(lines, { isDocument: true }))).toEqual({
       code: lines,

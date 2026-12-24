@@ -70,8 +70,8 @@ const DIFF_LABEL = /^Diff for: (?:(?<old>.*) renamed to )?/u;
 
 const COMMIT = /^[\da-f]{40,64}$/u;
 
-/** An empty line holds only a line break. */
-const LINE_END = /\n$/u;
+/** An empty line holds only a line break. A diff leaves out the `\r` of Windows line endings. */
+const LINE_END = /\r?\n?$/u;
 
 /** Each older commit costs a request, and most of the time a push or two is all the page missed. */
 const MAX_OLDER_COMMITS = 3;
