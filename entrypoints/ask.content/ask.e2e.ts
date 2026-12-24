@@ -109,7 +109,16 @@ test("asks about dragged lines and keeps the draft until it is done", async () =
 });
 
 test("drafts a question once, and again only after an edit", async () => {
-  const { askButton, context, field, getDraft, show, tab } = await launch();
+  const {
+    askButton,
+    context,
+    field,
+    getDraft,
+    pressShortcut,
+    show,
+    tab,
+    worker,
+  } = await launch();
   const threads: Page[] = [];
   context.on("page", (page) => threads.push(page));
   await show(`${FILES}#diff-0bR4`, NEWER_UNIFIED);
@@ -117,11 +126,30 @@ test("drafts a question once, and again only after an edit", async () => {
   await field.fill("Why?");
   const about = `About src/after.ts, line 4: ${FILES}#diff-0bR4\n\n`;
   const draft = tab.getByRole("button", { name: "Draft in T3 Code" });
+  const status = tab.getByRole("status");
+
+  // Chrome opens no tab while the user drags one, for example.
+  await worker.evaluate(`
+    self.create = chrome.tabs.create;
+    chrome.tabs.create = async () => {
+      chrome.tabs.create = self.create;
+      throw new Error("Tabs cannot be edited right now");
+    };
+  `);
+  await draft.click();
+  await expect
+    .poll(() => worker.evaluate("chrome.tabs.create === self.create"))
+    .toBe(true);
+  await expect(status).toHaveCount(0);
+
   expect(await getDraft(() => draft.dblclick())).toBe(`${about}Why?`);
   await tab.bringToFront();
-  const status = tab.getByRole("status");
   await expect(status).toHaveText("Opened in T3 Code");
   await expect(draft).toHaveCount(0);
+  await pressShortcut();
+  // Long enough for the shortcut to have opened the field.
+  await expect(field.waitFor({ timeout: 500 })).rejects.toThrow("Timeout");
+  await expect(status).toHaveText("Opened in T3 Code");
   expect(
     await getDraft(() =>
       tab.getByRole("button", { name: "Open thread" }).click()

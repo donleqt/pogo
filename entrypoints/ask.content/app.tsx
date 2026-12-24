@@ -146,8 +146,11 @@ export const App = ({
     if (!(selection && host.isConnected)) {
       return false;
     }
-    setStep("question");
-    focusField();
+    // The shortcut does not unlock a question that is already drafted.
+    if (step !== "opened") {
+      setStep("question");
+      focusField();
+    }
     return true;
   });
 
@@ -268,7 +271,8 @@ export const App = ({
     };
   }, [ctx, host]);
 
-  const page = readPage(location.href);
+  // Not from the address, which can already be another pull request's.
+  const page = readPage(selection?.link);
   if (!(selection && page)) {
     return null;
   }
@@ -280,11 +284,14 @@ export const App = ({
     }
     sending.current = true;
     try {
-      await browser.runtime.sendMessage({
-        message: buildQuestion(selection, question),
-        page,
-      } satisfies WorkerRequest);
-      finish(selection, question);
+      if (
+        await browser.runtime.sendMessage({
+          message: buildQuestion(selection, question),
+          page,
+        } satisfies WorkerRequest)
+      ) {
+        finish(selection, question);
+      }
     } finally {
       sending.current = false;
     }

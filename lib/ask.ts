@@ -12,7 +12,7 @@ const SCRIPT = {
 /** What the background script tells the script on the page. `open` is answered with whether it opened the box. */
 export type PageRequest = "open" | "stop";
 
-/** What the script on the page asks the background script to draft. */
+/** What the script on the page asks the background script to draft. Answered with whether it opened. */
 export interface Draft {
   message: string;
   page: PullRequest;

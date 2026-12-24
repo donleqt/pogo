@@ -29,7 +29,10 @@ export default defineBackground(() => {
           )
         );
     } else {
-      sendToThread(request.page, request.message).then(() => reply());
+      sendToThread(request.page, request.message).then(
+        () => reply(true),
+        () => reply(false)
+      );
     }
     // Keeps the line open for the reply.
     return true;
