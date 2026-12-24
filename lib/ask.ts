@@ -1,7 +1,16 @@
 import { browser } from "wxt/browser";
+import { storage } from "wxt/utils/storage";
 import { isOn } from "./access";
-import type { PullRequest, Selection } from "./page-context";
+import type { PullRequest } from "./page-context";
 import { GITHUB } from "./page-context";
+import type { QuestionChange, QuestionList } from "./question-list";
+import {
+  buildDraft,
+  changeList,
+  getWaiting,
+  NO_QUESTIONS,
+} from "./question-list";
+import { sendToThread } from "./thread-bridge";
 
 const SCRIPT = {
   id: "ask",
@@ -9,25 +18,24 @@ const SCRIPT = {
   matches: [GITHUB],
 };
 
-/** What the background script tells the script on the page. `open` is answered with whether it opened the box. */
-export type PageRequest = "open" | "stop";
-
-/** What the script on the page asks the background script to draft. Answered with whether it opened. */
-export interface Draft {
-  message: string;
-  page: PullRequest;
-}
+/**
+ * What the background script tells the script on the page. `open` is answered
+ * with whether it opened the box. `changed` says that a list of questions did.
+ */
+export type PageRequest = "changed" | "open" | "stop";
 
 /**
- * What the script on the page tells the background script. `isOn` is answered
- * with whether the switch is on, and `shortcut` with the keys that open the box,
- * or nothing when none are set.
+ * What the script on the page asks the background script. `isOn` is answered with
+ * whether the switch is on, and `shortcut` with the keys that open the box, or
+ * nothing when none are set. `draft` is answered with whether it opened. The rest
+ * is answered with the list of questions, or null when it did not work.
  */
-export type WorkerRequest = Draft | "isOn" | "shortcut";
-
-/** Names the lines and links to them, or to both ends when those have a link each. The code itself never goes in. */
-export const buildQuestion = (about: Selection[], question: string) =>
-  `About ${about.map(({ file, lines, link }) => `${file}, ${lines}: ${link}`).join(" to ")}\n\n${question.trim()}`;
+export type WorkerRequest =
+  | "isOn"
+  | "shortcut"
+  | { change: QuestionChange; page: PullRequest; type: "change" }
+  | { message: string; page: PullRequest; type: "draft" }
+  | { page: PullRequest; type: "draftList" | "read" };
 
 const tell = (tabId: number, request: PageRequest) =>
   // Most tabs have no script to answer.
@@ -36,6 +44,49 @@ const tell = (tabId: number, request: PageRequest) =>
 /** Opens the box on the page. Resolves to false when no lines are selected there. */
 export const openAsk = async (tabId?: number) =>
   tabId !== undefined && (await tell(tabId, "open")) === true;
+
+/**
+ * Changes the questions about a pull request and lets the open pages know. Only
+ * the background script does this, one change at a time, so two tabs cannot
+ * write over each other. Chrome keeps the list until it closes.
+ */
+const updateQuestions = (
+  page: PullRequest,
+  update: (list: QuestionList) => Promise<QuestionList> | QuestionList
+) =>
+  navigator.locks.request("questions", async () => {
+    // GitHub takes the names in any case.
+    const key = `session:questions:${page.url.toLowerCase()}` as const;
+    const list = (await storage.getItem<QuestionList>(key)) ?? NO_QUESTIONS;
+    const next = await update(list);
+    if (next !== list) {
+      await (next.questions.length > 0
+        ? storage.setItem(key, next)
+        : storage.removeItem(key));
+      for (const { id } of await browser.tabs.query({ url: GITHUB })) {
+        if (id !== undefined) {
+          tell(id, "changed");
+        }
+      }
+    }
+    return next;
+  });
+
+export const readQuestions = (page: PullRequest) =>
+  updateQuestions(page, (list) => list);
+
+export const changeQuestions = (page: PullRequest, change: QuestionChange) =>
+  updateQuestions(page, (list) => changeList(list, change));
+
+/** Drafts all waiting questions in one message. The list stays as it is when that does not open. */
+export const draftQuestions = (page: PullRequest) =>
+  updateQuestions(page, async (list) => {
+    if (getWaiting(list).length === 0) {
+      return list;
+    }
+    await sendToThread(page, buildDraft(list.questions));
+    return { ...list, isDrafted: true };
+  });
 
 /** Puts the script on GitHub's pages, or takes it away, to match the switch. Open tabs follow without a reload. */
 export const keepAsk = () =>

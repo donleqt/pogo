@@ -20,11 +20,7 @@ const Sample = () => {
       </div>
       {step === "button" ? null : (
         <AskBox
-          drafted={
-            step === "drafted"
-              ? "On a pull request, this opens in T3 Code"
-              : undefined
-          }
+          isDrafted={step === "drafted"}
           lines="line 42"
           onChange={setQuestion}
           onClose={() => setStep("button")}
@@ -35,6 +31,11 @@ const Sample = () => {
           onDraft={() => setStep("drafted")}
           onEdit={() => setStep("question")}
           question={question}
+          status={
+            step === "drafted"
+              ? "On a pull request, this opens in T3 Code"
+              : undefined
+          }
         />
       )}
     </div>

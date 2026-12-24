@@ -44,7 +44,8 @@ opened: https://app.t3.codes/new?pr=microsoft/playwright/1&prompt=Babysit%20this
 | `--click <name>`            | clicks that button in the popup; without it the popup is only read |
 | `--on`                      | turns on asking and the review count first                         |
 | `--ask <question>`          | turns them on, then asks in the box on the page, with no popup     |
-| `--done`                    | presses Done in the box after that                                 |
+| `--also '<lines>=<text>'`   | adds a question about other lines to the list before `--ask`       |
+| `--done`                    | presses Done after that                                            |
 | `--shortcut`                | presses Alt+P on the page instead of opening the popup             |
 | `--lines <lines>`           | drags over code first                                              |
 | `--numbers <lines>`         | clicks line numbers first                                          |
@@ -93,6 +94,15 @@ The `prompt` starts with
 and ends with the question. Without `at <commit>`, the link is to the pull
 request: GitHub was slow, refused, or shows other code at that commit.
 
+With `--also`, repeated for each earlier question, the `prompt` starts with
+`2 questions about this pull request.` and has them in the order of the diff:
+
+```sh
+node .claude/skills/verify/drive.ts "https://github.com/microsoft/playwright/pull/42420/files?diff=split" \
+  --also 'packages/playwright/src/reporters/perfetto.ts:R60..R61=Why here?' \
+  --lines packages/playwright/src/reporters/perfetto.ts:R28..R30 --ask 'Why a type?' --done
+```
+
 Signed out, GitHub shows a pull request's files on its classic page only, and a
 commit on the newer one. To test the newer page, open the commit under the pull
 request's address:
@@ -110,6 +120,8 @@ Cover each case the change touches:
 - **Selected lines:** `--ask` with `--lines` and `--numbers`, each with `?diff=unified` and
   `?diff=split`, on the classic and the newer page. The message names the file,
   the lines and the link, and has no code in it.
+- **Several questions:** `--also` with `--ask`. Edits, reloads, a push and two
+  tabs are covered by `entrypoints/ask.content/list.e2e.ts`.
 - **Text outside the diff:** with `--on --text`, `page.png` has no
   `Ask agent` button.
 - **The switch:** the popup offers `Turn on Ask agent` under the actions. With

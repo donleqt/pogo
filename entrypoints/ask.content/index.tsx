@@ -3,10 +3,12 @@ import { browser } from "wxt/browser";
 import { createShadowRootUi } from "wxt/utils/content-script-ui/shadow-root";
 import { defineContentScript } from "wxt/utils/define-content-script";
 import type { PageRequest, WorkerRequest } from "@/lib/ask";
-import { App, MARK } from "./app";
+import { ASKED } from "@/lib/page-context";
+import { App } from "./app";
 import css from "./style.css?inline";
+import { MARK } from "./use-placement";
 
-/** What the page does to its own lines. None of it is meant for what happens in the box. */
+/** What the page does to its own lines. None of it is meant for what happens in Pogo's elements. */
 const PAGE_EVENTS = [
   "click",
   "copy",
@@ -24,7 +26,8 @@ export default defineContentScript({
   main: async (ctx) => {
     const mark = new CSSStyleSheet();
     mark.replaceSync(
-      `::highlight(${MARK}) { background: light-dark(#0969da33, #388bfd66) }`
+      `::highlight(${MARK}) { background: light-dark(#0969da33, #388bfd66) }
+      [${ASKED}] { box-shadow: inset 3px 0 #6a44f8 }`
     );
     document.adoptedStyleSheets.push(mark);
 
@@ -63,8 +66,30 @@ export default defineContentScript({
       isolateEvents: PAGE_EVENTS,
       name: "pogo-ask",
       onMount: (container, _, host) => {
+        const style = new CSSStyleSheet();
+        style.replaceSync(
+          host.shadowRoot?.querySelector("style")?.textContent ?? ""
+        );
         const root = createRoot(container);
-        root.render(<App ctx={ctx} host={host} shortcut={shortcut} />);
+        root.render(
+          <App
+            createHost={() => {
+              const element = document.createElement("pogo-questions");
+              element
+                .attachShadow({ mode: "open" })
+                .adoptedStyleSheets.push(style);
+              for (const type of PAGE_EVENTS) {
+                element.addEventListener(type, (event) =>
+                  event.stopPropagation()
+                );
+              }
+              return element;
+            }}
+            ctx={ctx}
+            host={host}
+            shortcut={shortcut}
+          />
+        );
         return root;
       },
       onRemove: (root) => root?.unmount(),

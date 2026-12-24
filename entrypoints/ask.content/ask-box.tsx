@@ -5,6 +5,9 @@ import { Textarea } from "@/components/ui/textarea";
 
 const IS_MAC = navigator.platform.startsWith("Mac");
 
+export const nameDraft = (count: number) =>
+  count > 1 ? `Draft ${count} in T3 Code` : "Draft in T3 Code";
+
 /** Offers to ask about the lines next to it. */
 export const AskButton = ({
   onClick,
@@ -29,11 +32,19 @@ export const AskButton = ({
   </Button>
 );
 
+/** Whether these keys send the question, to the draft or to the list. */
+const isSendKey = ({ altKey, ctrlKey, key, metaKey }: KeyboardEvent) =>
+  key === "Enter" && (metaKey || ctrlKey || altKey);
+
 /** Takes a question about some lines. Once it is drafted, only editing it lets it be drafted again. */
 export const AskBox = ({
-  drafted,
+  addLabel = "Add to list",
+  draftLabel = nameDraft(1),
+  isDrafted = false,
+  isFull = false,
   lines,
   maxLength,
+  onAdd,
   onChange,
   onClose,
   onDone,
@@ -41,27 +52,44 @@ export const AskBox = ({
   onEdit,
   onOpenThread,
   question,
+  status,
 }: {
-  /** Says where the draft went. Nothing until there is one. */
-  drafted?: string | undefined;
+  addLabel?: string;
+  draftLabel?: string;
+  isDrafted?: boolean;
+  /** Whether the draft has no room for this question, only for those that wait. */
+  isFull?: boolean;
   lines: string;
   maxLength?: number;
+  /** Puts the question on the list, or its new text. */
+  onAdd?: () => void;
   onChange: (question: string) => void;
   /** Closes the box and keeps the question. */
   onClose: () => void;
-  /** Closes the box and drops the question. */
+  /** Closes the box and drops what was typed. */
   onDone: () => void;
   onDraft: () => void;
-  onEdit: () => void;
+  onEdit?: () => void;
   onOpenThread?: () => void;
   question: string;
+  /** Says how the draft went. Nothing until there is one. */
+  status?: string | undefined;
 }) => {
   const box = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
-  // A kept question can be too long once it is about other lines.
-  const blocked =
+  const isBlocked =
+    isFull ||
     !question.trim() ||
+    // A kept question can be too long once it is about other lines.
     (maxLength !== undefined && question.length > maxLength);
+
+  const send = (toDraft: boolean) => {
+    if (toDraft && (isFull || !isBlocked)) {
+      onDraft();
+    } else if (!(toDraft || isBlocked)) {
+      onAdd?.();
+    }
+  };
 
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     if (!(box.current && event.composedPath().includes(box.current))) {
@@ -75,14 +103,11 @@ export const AskBox = ({
     if (event.key === "Escape") {
       event.preventDefault();
       onClose();
-    } else if (
-      event.key === "Enter" &&
-      (event.metaKey || event.ctrlKey) &&
-      !drafted
-    ) {
+    } else if (isSendKey(event) && !isDrafted) {
+      // It would type a line break.
       event.preventDefault();
-      if (!(blocked || event.repeat)) {
-        onDraft();
+      if (!event.repeat) {
+        send(event.metaKey || event.ctrlKey);
       }
     }
   });
@@ -105,14 +130,14 @@ export const AskBox = ({
   }, []);
 
   useEffect(() => {
-    if (drafted) {
+    if (isDrafted) {
       // Not on a button, which a held Enter would press.
       box.current?.focus({ preventScroll: true });
     } else {
       // Typing goes on after the text that is already there.
       field.current?.setSelectionRange(-1, -1);
     }
-  }, [drafted]);
+  }, [isDrafted]);
 
   return (
     <div
@@ -120,7 +145,7 @@ export const AskBox = ({
       ref={box}
       tabIndex={-1}
     >
-      {drafted ? (
+      {isDrafted ? (
         <div className="flex items-start gap-2">
           <p className="text-muted-foreground max-h-40 min-w-0 flex-1 overflow-y-auto wrap-anywhere whitespace-pre-wrap">
             {question.trim()}
@@ -143,17 +168,18 @@ export const AskBox = ({
           className="max-h-60"
           maxLength={maxLength}
           onChange={(event) => onChange(event.target.value)}
-          placeholder={`Ask about ${lines}`}
+          placeholder={isFull ? "This draft is full" : `Ask about ${lines}`}
+          readOnly={isFull}
           ref={field}
           value={question}
         />
       )}
-      <div className="flex flex-wrap items-center gap-2">
-        {drafted ? (
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <span className="flex-1 not-empty:min-w-36" role="status">
+          {status}
+        </span>
+        {isDrafted ? (
           <>
-            <span className="min-w-32 flex-1" role="status">
-              {drafted}
-            </span>
             {onOpenThread ? (
               <Button onClick={onOpenThread} size="sm" variant="outline">
                 Open thread
@@ -165,17 +191,31 @@ export const AskBox = ({
           </>
         ) : (
           <>
-            <Button
-              className="ml-auto"
-              onClick={onDone}
-              size="sm"
-              variant="ghost"
-            >
+            <Button onClick={onDone} size="sm" variant="ghost">
               Cancel
             </Button>
-            {/* Without a key, this same button would turn into "Open thread". */}
-            <Button disabled={blocked} key="draft" onClick={onDraft} size="sm">
-              Draft in T3 Code
+            {/* Without a key, these same buttons would turn into "Open thread" and "Done". */}
+            {onAdd ? (
+              <Button
+                disabled={isBlocked}
+                key="add"
+                onClick={onAdd}
+                size="sm"
+                variant="outline"
+              >
+                {addLabel}
+                <kbd className="font-sans text-xs opacity-70">
+                  {IS_MAC ? "⌥" : "Alt"} Enter
+                </kbd>
+              </Button>
+            ) : null}
+            <Button
+              disabled={isBlocked && !isFull}
+              key="draft"
+              onClick={onDraft}
+              size="sm"
+            >
+              {draftLabel}
               <kbd className="font-sans text-xs opacity-70">
                 {IS_MAC ? "⌘" : "Ctrl"} Enter
               </kbd>

@@ -72,6 +72,22 @@ export const NEWER_SPLIT = buildNewer(`${HUNK}
     ${buildNumber("right", 5)}${buildCode("R5", "new", "addition")}
   </tr>`);
 
+/** The newer page for somebody signed out. It has classes where the signed-in one has attributes, and no line numbers to read. */
+export const signOut = (html: string) =>
+  html
+    .replaceAll(
+      /data-diff-cell="hunk" data-diff-side="left" data-line-anchor="[^"]*"/gu,
+      'class="diff-hunk-cell"'
+    )
+    .replaceAll(
+      / data-(?:diff-(?:cell|side|type)|line-number)="[^"]*"/gu,
+      ' class="focusable-grid-cell"'
+    )
+    .replaceAll(
+      /data-diff-text-(?<part>\w+)="true"/gu,
+      'class="diff-text-$<part>"'
+    );
+
 /** GitHub's answer for the newer files page, cut down to what Pogo reads. Commits are oldest first. */
 export const buildChanges = (
   base: string,
