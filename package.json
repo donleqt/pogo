@@ -2,7 +2,7 @@
   "name": "pogo",
   "version": "0.1.0",
   "private": true,
-  "description": "Jump from the GitHub pull request you're looking at to the T3 Code agent thread that owns it.",
+  "description": "Ask your coding agent about the GitHub pull request you're viewing: select lines, type a question, draft it into its T3 Code thread.",
   "license": "MIT",
   "type": "module",
   "scripts": {
