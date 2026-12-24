@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/donleqt/pogo/compare/v0.1.0...v0.1.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* name the extension after what it does ([#3](https://github.com/donleqt/pogo/issues/3)) ([d49ea7b](https://github.com/donleqt/pogo/commit/d49ea7b59d6936329f8b8ea4320acdae4cde3b3e))
+
 ## 0.1.0 (2026-12-23)
 
 
