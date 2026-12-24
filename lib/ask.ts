@@ -20,9 +20,10 @@ const SCRIPT = {
 
 /**
  * What the background script tells the script on the page. `open` is answered
- * with whether it opened the box. `changed` says that a list of questions did.
+ * with whether it opened the box, and `isThere` with true. `changed` says that a
+ * list of questions did.
  */
-export type PageRequest = "changed" | "open" | "stop";
+export type PageRequest = "changed" | "isThere" | "open" | "stop";
 
 /**
  * What the script on the page asks the background script. `isOn` is answered with
@@ -88,6 +89,16 @@ export const draftQuestions = (page: PullRequest) =>
     return { ...list, isDrafted: true };
   });
 
+/** Runs the script on an open page, unless it is there. A second one would replace it, and lose what the user typed. */
+const start = async (tabId: number) => {
+  if (!(await tell(tabId, "isThere"))) {
+    await browser.scripting.executeScript({
+      files: SCRIPT.js,
+      target: { tabId },
+    });
+  }
+};
+
 /** Puts the script on GitHub's pages, or takes it away, to match the switch. Open tabs follow without a reload. */
 export const keepAsk = () =>
   // One at a time, so turning the switch off and on again ends on.
@@ -100,22 +111,16 @@ export const keepAsk = () =>
     if (on === Boolean(registered)) {
       return;
     }
-    const tabs = (await browser.tabs.query(on ? { url: GITHUB } : {})).flatMap(
-      ({ id }) => id ?? []
-    );
     if (on) {
       await browser.scripting.registerContentScripts([SCRIPT]);
     } else {
       await browser.scripting.unregisterContentScripts({ ids: [SCRIPT.id] });
     }
-    // Not waited for, because a sleeping tab answers only once it wakes up.
-    for (const tabId of tabs) {
-      if (on) {
-        browser.scripting
-          .executeScript({ files: SCRIPT.js, target: { tabId } })
-          .catch(() => null);
-      } else {
-        tell(tabId, "stop");
+    // Listed only now, so a page that loads in the meantime is not missed.
+    for (const { id } of await browser.tabs.query(on ? { url: GITHUB } : {})) {
+      if (id !== undefined) {
+        // Not waited for, because a sleeping tab answers only once it wakes up.
+        (on ? start(id) : tell(id, "stop")).catch(() => null);
       }
     }
   });

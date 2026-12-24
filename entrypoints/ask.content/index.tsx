@@ -31,12 +31,18 @@ export default defineContentScript({
     );
     document.adoptedStyleSheets.push(mark);
 
-    const stop = (request: PageRequest) => {
-      if (request === "stop") {
+    const answer = (
+      request: PageRequest,
+      _: unknown,
+      reply: (isThere: boolean) => void
+    ) => {
+      if (request === "isThere") {
+        reply(true);
+      } else if (request === "stop") {
         ctx.abort();
       }
     };
-    browser.runtime.onMessage.addListener(stop);
+    browser.runtime.onMessage.addListener(answer);
     // A page the user goes back to was asleep, and missed being told to stop.
     ctx.addEventListener(window, "pageshow", async ({ persisted }) => {
       if (
@@ -48,7 +54,7 @@ export default defineContentScript({
       }
     });
     ctx.onInvalidated(() => {
-      browser.runtime.onMessage?.removeListener(stop);
+      browser.runtime.onMessage?.removeListener(answer);
       document.adoptedStyleSheets = document.adoptedStyleSheets.filter(
         (sheet) => sheet !== mark
       );

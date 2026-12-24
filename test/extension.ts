@@ -149,6 +149,29 @@ export const launchExtension = async ({
           throw new Error("Tabs cannot be edited right now");
         };
       `),
+    /**
+     * Holds Pogo while the switch turns on, just before or after Chrome starts to
+     * add the script to new pages. `reached` waits for that point, and `release`
+     * goes on.
+     */
+    holdSwitchOn: async (when: "after" | "before") => {
+      await worker.evaluate(`
+        self.held = Promise.withResolvers();
+        self.register = chrome.scripting.registerContentScripts;
+        chrome.scripting.registerContentScripts = async (scripts) => {
+          chrome.scripting.registerContentScripts = self.register;
+          ${when === "after" ? "await self.register(scripts);" : ""}
+          self.isHeld = true;
+          await self.held.promise;
+          ${when === "before" ? "await self.register(scripts);" : ""}
+        };
+      `);
+      return {
+        reached: () =>
+          expect.poll(() => worker.evaluate("self.isHeld")).toBe(true),
+        release: () => worker.evaluate("self.held.resolve()"),
+      };
+    },
     openPopup: () => openPopup(browser, extensionId),
     /** Presses Alt+P on the page. */
     pressShortcut: async () => {

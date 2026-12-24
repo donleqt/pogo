@@ -11,6 +11,7 @@ import {
   OLD_CODE,
   REPO,
   SECOND,
+  waitForPogo,
 } from "../../test/ask-page";
 import {
   buildChanges,
@@ -25,6 +26,7 @@ test("asks about dragged lines and keeps the draft until it is done", async () =
   const { askButton, context, field, getDraft, show, status, tab } =
     await launch();
   await show(FILES, CLASSIC_SPLIT);
+  await waitForPogo(tab, "new 12");
   await tab.getByText("Description").click({ clickCount: 3 });
   await expect(askButton).toHaveCount(0);
 
@@ -170,6 +172,7 @@ test("cancels a question, also while editing a drafted one", async () => {
     expect(new URL(tab.url()).hash).toBe("");
   };
   await show(FILES, CLASSIC_SPLIT);
+  await waitForPogo(tab, "new 12");
   await drag(tab, "new 12", "new 13");
   await askButton.click();
   await field.fill("Why?");
@@ -249,6 +252,7 @@ test("puts the button where the pointer let go", async () => {
         : ["removed", "added", "kept"];
     // biome-ignore lint/performance/noAwaitInLoops: one tab, one page at a time
     await show(FILES, `${wide}${html}`);
+    await waitForPogo(tab, first);
     expect(await look(await release(first, middleLine, 25))).toEqual({
       across: 0,
       down: 8,
@@ -338,6 +342,7 @@ test("asks on every kind of files page", async () => {
   ] as const) {
     // biome-ignore lint/performance/noAwaitInLoops: one tab, one page at a time
     await show(FILES, html);
+    await waitForPogo(tab, from);
     await drag(tab, from, to);
     await askButton.click();
     await field.fill("Why?");
@@ -482,6 +487,34 @@ test("comes and goes with the switch in open tabs, and survives an update", asyn
   await context.close();
 });
 
+test("starts on a page that loads while the switch turns on", async () => {
+  const { context, holdSwitchOn, show, switchAccess, tab } =
+    await launchExtension();
+  const { reached, release } = await holdSwitchOn("before");
+  await switchAccess(true);
+  await reached();
+  await show(`${FILES}#diff-0bR4`, NEWER_UNIFIED);
+  await release();
+  await expect(tab.getByRole("button", { name: "Ask agent" })).toBeVisible();
+  await context.close();
+});
+
+test("keeps an open question while the switch still turns on", async () => {
+  const { context, holdSwitchOn, show, switchAccess, tab } =
+    await launchExtension();
+  const { reached, release } = await holdSwitchOn("after");
+  await switchAccess(true);
+  await reached();
+  await show(`${FILES}#diff-0bR4`, NEWER_UNIFIED);
+  await tab.getByRole("button", { name: "Ask agent" }).click();
+  const field = tab.getByRole("textbox", { name: "Ask about" });
+  await field.fill("Why?");
+  await release();
+  await tab.waitForTimeout(1000);
+  await expect(field).toHaveValue("Why?");
+  await context.close();
+});
+
 test("stops on a page the user goes back to", async () => {
   const { askButton, context, show, switchAccess, tab } = await launch();
   await show(`${FILES}#diff-0bR4`, NEWER_UNIFIED);
@@ -514,6 +547,8 @@ test("scrolls the whole box into view", async () => {
 });
 
 test("links to the exact commit", async () => {
+  // It opens eleven pages, one after the other.
+  test.slow();
   const { answer, answerFile, askButton, context, field, getDraft, show, tab } =
     await launch();
   await answer(
