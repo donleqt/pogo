@@ -11,9 +11,9 @@ const Sample = () => {
 
   return (
     <div className="flex w-full flex-col gap-2">
-      <div className="bg-muted flex min-h-9 items-center gap-3 rounded-lg px-3 font-mono text-sm">
-        <span className="text-muted-foreground">42</span>
-        <code className="flex-1 text-left">return null;</code>
+      <div className="bg-muted flex min-h-9 items-center gap-3 rounded-lg px-3 text-sm">
+        <span className="text-muted-foreground font-mono">42</span>
+        <code className="flex-1 text-left font-mono">return null;</code>
         {step === "button" ? (
           <AskButton onClick={() => setStep("question")} />
         ) : null}

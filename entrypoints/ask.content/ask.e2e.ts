@@ -244,3 +244,19 @@ test("comes and goes with the switch in open tabs, and survives an update", asyn
   await expect(askButton).toHaveCount(1);
   await context.close();
 });
+
+test("scrolls the whole box into view", async () => {
+  const { askButton, context, show, tab } = await launch();
+  await show(
+    `${FILES}#diff-0bR5`,
+    `<div style="height: 200vh"></div>${NEWER_UNIFIED}<div style="height: 200vh"></div>`
+  );
+  await tab
+    .getByText("kept")
+    .evaluate((line) => line.scrollIntoView({ block: "end" }));
+  await askButton.click();
+  await expect(
+    tab.getByRole("button", { name: "Draft in thread" })
+  ).toBeInViewport({ ratio: 1 });
+  await context.close();
+});

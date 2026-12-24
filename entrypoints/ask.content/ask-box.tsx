@@ -85,6 +85,12 @@ export const AskBox = ({
     return () => controller.abort();
   }, []);
 
+  // Taking the focus scrolls only the field into view, not the buttons under it.
+  useEffect(() => {
+    // Newer Chrome returns a promise here, which React would take for a cleanup.
+    box.current?.scrollIntoView({ block: "nearest" });
+  }, []);
+
   // Not on a button, which a held Enter would press.
   useEffect(() => {
     if (drafted) {
