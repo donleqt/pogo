@@ -47,7 +47,9 @@ export const AskBox = ({
   lines: string;
   maxLength?: number;
   onChange: (question: string) => void;
+  /** Closes the box and keeps the question. */
   onClose: () => void;
+  /** Closes the box and drops the question. */
   onDone: () => void;
   onDraft: () => void;
   onEdit: () => void;
@@ -162,17 +164,23 @@ export const AskBox = ({
             </Button>
           </>
         ) : (
-          <Button
-            className="ml-auto"
-            disabled={blocked}
-            onClick={onDraft}
-            size="sm"
-          >
-            Draft in T3 Code
-            <kbd className="font-sans text-xs opacity-70">
-              {IS_MAC ? "⌘" : "Ctrl"} Enter
-            </kbd>
-          </Button>
+          <>
+            <Button
+              className="ml-auto"
+              onClick={onDone}
+              size="sm"
+              variant="ghost"
+            >
+              Cancel
+            </Button>
+            {/* Without a key, this same button would turn into "Open thread". */}
+            <Button disabled={blocked} key="draft" onClick={onDraft} size="sm">
+              Draft in T3 Code
+              <kbd className="font-sans text-xs opacity-70">
+                {IS_MAC ? "⌘" : "Ctrl"} Enter
+              </kbd>
+            </Button>
+          </>
         )}
       </div>
     </div>

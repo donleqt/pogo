@@ -183,6 +183,45 @@ test("drafts a question once, and again only after an edit", async () => {
   await context.close();
 });
 
+test("cancels a question, also while editing a drafted one", async () => {
+  const { askButton, context, field, getDraft, show, tab } = await launch();
+  const cancel = tab.getByRole("button", { name: "Cancel" });
+  const expectCleared = async () => {
+    await expect(cancel).toHaveCount(0);
+    await expect(askButton).toHaveCount(0);
+    expect(await tab.evaluate(() => CSS.highlights.has("pogo-lines"))).toBe(
+      false
+    );
+    expect(new URL(tab.url()).hash).toBe("");
+  };
+  await show(FILES, CLASSIC_SPLIT);
+  await drag(tab, "new 12", "new 13");
+  await askButton.click();
+  await field.fill("Why?");
+  await tab.keyboard.press("Escape");
+  await askButton.click();
+  await expect(field).toHaveValue("Why?");
+  await cancel.click();
+  await expectCleared();
+  await drag(tab, "new 12", "new 13");
+  await askButton.click();
+  await expect(field).toHaveValue("");
+
+  await show(`${FILES}#diff-0bR4`, NEWER_UNIFIED);
+  await askButton.click();
+  await field.fill("Why?");
+  await getDraft(() => tab.keyboard.press("ControlOrMeta+Enter"));
+  await tab.bringToFront();
+  await expect(cancel).toHaveCount(0);
+  await tab.getByRole("button", { name: "Edit question" }).click();
+  await tab.keyboard.press("Tab");
+  await expect(cancel).toBeFocused();
+  await tab.keyboard.press("Enter");
+  await expectCleared();
+  expect(context.pages()).toHaveLength(1);
+  await context.close();
+});
+
 test("puts the button where the pointer let go", async () => {
   const { askButton, context, field, show, tab } = await launch();
   const wide =

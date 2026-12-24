@@ -55,6 +55,11 @@ test("offers a line to try, then stays off when skipped", async () => {
   await welcome.getByRole("button", { name: "Done" }).click();
   await welcome.getByRole("button", { name: "Ask agent" }).click();
   await expect(field).toHaveValue("");
+  await field.fill("Why null?");
+  await welcome.getByRole("button", { name: "Cancel" }).click();
+  await expect(field).toHaveCount(0);
+  await welcome.getByRole("button", { name: "Ask agent" }).click();
+  await expect(field).toHaveValue("");
 
   await welcome.getByRole("button", { name: "Skip for now" }).click();
   await expect.poll(() => welcome.isClosed()).toBe(true);
