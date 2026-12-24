@@ -1,7 +1,9 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 import { launchExtension } from "../../test/extension";
+import { SESSION, startGitHub } from "../../test/github";
 
+const FOUR_WAITING = /^Review requests\s*4$/u;
 const HANDLE = /^Reorder /u;
 
 const expectOrder = (settings: Page, labels: string[]) =>
@@ -17,7 +19,7 @@ const expectOrder = (settings: Page, labels: string[]) =>
 
 test("uses edited actions in the popup, also after a restart", async () => {
   const profile = test.info().outputPath("profile");
-  const first = await launchExtension(profile);
+  const first = await launchExtension({ profile });
   await first.tab.goto("https://github.com/octo-org/hello-world/pull/123");
   const opened = first.context.waitForEvent("page");
   const { evaluate: firstPopup } = await first.openPopup();
@@ -41,7 +43,7 @@ test("uses edited actions in the popup, also after a restart", async () => {
   ]);
   await first.context.close();
 
-  const second = await launchExtension(profile);
+  const second = await launchExtension({ profile });
   await second.tab.goto("https://github.com/octo-org/hello-world/pull/123");
   const { evaluate: popup } = await second.openPopup();
   await expect
@@ -207,4 +209,100 @@ test("opens the desktop app from the current tab", async () => {
   await expectCall("t3code://new?pr=octo-org/hello-world/123");
 
   await context.close();
+});
+
+test("shows and hides the review count", async () => {
+  const github = await startGitHub();
+  const {
+    allowGitHub,
+    context,
+    expectBadge,
+    expectPopupClosed,
+    openPopup,
+    settingsUrl,
+    tab,
+    worker,
+  } = await launchExtension({ githubPort: github.port });
+  await context.addCookies([SESSION]);
+  await tab.goto(settingsUrl);
+  const toggle = tab.getByRole("switch", { name: "Show review count" });
+  const hasAccess = () =>
+    worker.evaluate(
+      `chrome.permissions.contains({ origins: ["https://github.com/*"] })`
+    );
+
+  // Stands in for the user pressing Deny, which no test can click.
+  await tab.evaluate("chrome.permissions.request = async () => false");
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  expect(await hasAccess()).toBe(false);
+  expect(github.requests).toEqual([]);
+
+  await allowGitHub();
+  await tab.reload();
+  await toggle.click();
+  await expect(toggle).toBeChecked();
+  await expectBadge("3");
+  expect(new Set(github.requests)).toEqual(
+    new Set([
+      "GET /search?q=is%3Aopen+is%3Apr+archived%3Afalse+user-review-requested%3A%40me&type=pullrequests",
+    ])
+  );
+  await tab.reload();
+  await expect(toggle).toBeChecked();
+
+  // The next alarm, without the wait.
+  github.count = 12;
+  expect(
+    await worker.evaluate(
+      "chrome.alarms.get('review-count').then((alarm) => alarm.periodInMinutes)"
+    )
+  ).toBe(5);
+  await worker.evaluate(
+    "chrome.alarms.create('review-count', { when: Date.now() })"
+  );
+  await expectBadge("12");
+
+  github.count = 4;
+  await tab.goto("https://github.com/octo-org/hello-world/pull/123");
+  const popup = await openPopup();
+  await expect
+    .poll(() => popup.evaluate("document.querySelector('a')?.innerText"))
+    .toMatch(FOUR_WAITING);
+  await expectBadge("4");
+  await popup.evaluate("setTimeout(close)");
+  await expectPopupClosed();
+
+  await context.clearCookies();
+  const signedOut = await openPopup();
+  await expectBadge("");
+  await expect
+    .poll(() => signedOut.evaluate("document.querySelector('a')?.innerText"))
+    .toBe("Review requests");
+  await signedOut.evaluate("setTimeout(close)");
+  await expectPopupClosed();
+
+  await context.addCookies([SESSION]);
+  await tab.goto(settingsUrl);
+  await worker.evaluate(
+    "chrome.alarms.create('review-count', { when: Date.now() })"
+  );
+  await expectBadge("4");
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  await expectBadge("");
+  expect(await hasAccess()).toBe(false);
+
+  // Chrome's own settings can give and take the access while this page is open.
+  await allowGitHub();
+  await toggle.click();
+  await expect(toggle).toBeChecked();
+  await worker.evaluate(
+    `chrome.permissions.remove({ origins: ["https://github.com/*"] })`
+  );
+  await expect(toggle).not.toBeChecked();
+  await expectBadge("");
+
+  await context.close();
+  github.close();
 });

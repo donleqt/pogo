@@ -1,4 +1,5 @@
-import type { CDPSession } from "@playwright/test";
+import { resolve } from "node:path";
+import type { CDPSession, Page } from "@playwright/test";
 import { chromium, expect } from "@playwright/test";
 
 const EXTENSION = ".output/chrome-mv3";
@@ -57,19 +58,33 @@ const openPopup = async (browser: CDPSession, extensionId: string) => {
   return attachPopup(browser);
 };
 
-/** Starts Chromium with the built extension. Reuse a profile folder to restart the same browser. */
-export const launchExtension = async (profile = "") => {
+/**
+ * Starts Chromium with the built extension. Reuse a profile folder to restart
+ * the same browser. `githubPort` is where the extension's own requests to
+ * GitHub go. Each start installs Pogo anew, which opens its welcome page. That
+ * page is closed unless `keepWelcome` is set.
+ */
+export const launchExtension = async ({
+  githubPort = 9,
+  keepWelcome = false,
+  profile = "",
+} = {}) => {
   const context = await chromium.launchPersistentContext(profile, {
     args: [
       `--disable-extensions-except=${EXTENSION}`,
       `--load-extension=${EXTENSION}`,
       "--enable-unsafe-extension-debugging",
-      // The routes below do not cover tabs the extension opens, so every host points at a closed local port.
-      "--host-resolver-rules=MAP * 127.0.0.1:9",
+      // The routes below do not cover tabs the extension opens, so every other host points at a closed local port.
+      `--host-resolver-rules=MAP github.com 127.0.0.1:${githubPort}, MAP * 127.0.0.1:9`,
+      "--ignore-certificate-errors",
     ],
     channel: "chromium",
   });
-  await context.route("https://**/*", (route) => route.fulfill({ body: "" }));
+  await context.route(
+    // The search is left to `githubPort`, so it carries the browser's own cookies.
+    ({ pathname, protocol }) => protocol === "https:" && pathname !== "/search",
+    (route) => route.fulfill({ body: "" })
+  );
 
   const worker =
     context.serviceWorkers()[0] ??
@@ -81,8 +96,29 @@ export const launchExtension = async (profile = "") => {
     throw new Error("The browser did not start");
   }
 
+  const isWelcome = (page: Page) => page.url().endsWith("/welcome.html");
+  const welcome =
+    context.pages().find(isWelcome) ??
+    (await context.waitForEvent("page", isWelcome));
+  if (!keepWelcome) {
+    await welcome.close();
+  }
+
   return {
+    /** Gives Pogo access to GitHub from Chrome's own settings, so its prompt, which no test can click, does not show. */
+    allowGitHub: async () => {
+      const settings = await context.newPage();
+      await settings.goto("chrome://extensions");
+      await settings.evaluate(
+        `chrome.developerPrivate.addHostPermission("${extensionId}", "https://github.com/*")`
+      );
+      await settings.close();
+    },
     context,
+    expectBadge: (text: string) =>
+      expect
+        .poll(() => worker.evaluate("chrome.action.getBadgeText({})"))
+        .toBe(text),
     expectPopupClosed: () =>
       expect.poll(() => findPopup(browser)).toBeUndefined(),
     openPopup: () => openPopup(browser, extensionId),
@@ -104,6 +140,10 @@ export const launchExtension = async (profile = "") => {
     },
     settingsUrl: `chrome-extension://${extensionId}/options.html`,
     tab,
+    welcome,
+    /** Loads Pogo again, which Chrome treats as an update. */
+    update: () =>
+      browser.send("Extensions.loadUnpacked", { path: resolve(EXTENSION) }),
     waitForPopup: () => attachPopup(browser),
     worker,
   };
