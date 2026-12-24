@@ -63,8 +63,9 @@ jobs:
           access_token_lifetime: 300s
           create_credentials_file: false
           export_environment_variables: false
+      # Not `wxt submit`, which loads the build config and its plugins next to the token.
       # Not through pnpm, which may install again before it runs a command.
-      - run: node_modules/.bin/wxt submit
+      - run: node_modules/.bin/wxt-publish-extension
         env:
           CHROME_API_VERSION: v2
           CHROME_EXTENSION_ID: ggdgaencdhcoblgbpbegicfpkbbjenck
