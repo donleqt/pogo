@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.3.0](https://github.com/donleqt/pogo/compare/v0.2.0...v0.3.0) (2026-12-24)
+
+
+### Features
+
+* ask about lines on GitHub's page ([#12](https://github.com/donleqt/pogo/issues/12)) ([61b754c](https://github.com/donleqt/pogo/commit/61b754c001367556d96dd600d388e209d9dd8133))
+* ask several questions in one draft ([#17](https://github.com/donleqt/pogo/issues/17)) ([690ecbe](https://github.com/donleqt/pogo/commit/690ecbe832f94af8fafb81eccd8188995c20647c))
+* link questions to the exact commit ([#15](https://github.com/donleqt/pogo/issues/15)) ([5fb355c](https://github.com/donleqt/pogo/commit/5fb355cbcbe97694be8c56bb229a494088704bb6))
+
 ## [0.2.0](https://github.com/donleqt/pogo/compare/v0.1.1...v0.2.0) (2026-12-24)
 
 
