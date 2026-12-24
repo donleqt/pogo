@@ -1,6 +1,6 @@
 {
   "name": "pogo",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "private": true,
   "description": "Ask your coding agent about the GitHub pull request you're viewing: select lines, type a question, draft it into its T3 Code thread.",
   "license": "MIT",

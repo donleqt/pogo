@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/donleqt/pogo/compare/v0.1.1...v0.2.0) (2026-12-24)
+
+
+### Features
+
+* show how many reviews are waiting on the Pogo icon ([#8](https://github.com/donleqt/pogo/issues/8)) ([25e6fd2](https://github.com/donleqt/pogo/commit/25e6fd25be1eb47eb91e0a000cc8ef2ee69cef73))
+
 ## [0.1.1](https://github.com/donleqt/pogo/compare/v0.1.0...v0.1.1) (2026-12-24)
 
 
