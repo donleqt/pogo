@@ -15,6 +15,7 @@ import type {
   PullRequest,
 } from "@/lib/page-context";
 import {
+  createDrawnReader,
   createFileReader,
   findPlace,
   readDiffPage,
@@ -76,6 +77,7 @@ export const useQuestions = (ctx: ContentScriptContext, page: PullRequest) => {
 
   /** Finds the place of every question again. After a reload, it first reads their code. */
   const check = useEffectEvent(() => {
+    const readDrawn = createDrawnReader();
     const next =
       readDiffPage(location.href)?.url === page.url
         ? Object.fromEntries(
@@ -83,7 +85,8 @@ export const useQuestions = (ctx: ContentScriptContext, page: PullRequest) => {
               const lines = known.current.get(id);
               const place = findPlace(
                 about,
-                lines === "reading" ? null : lines
+                lines === "reading" ? null : lines,
+                readDrawn
               );
               if (lines === undefined && exact && place !== "gone") {
                 known.current.set(id, "reading");

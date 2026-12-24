@@ -476,16 +476,27 @@ const isSameCode = ({ code, isCut }: KnownLines, drawn: KnownLines["code"]) =>
 const areDrawn = ({ code, ends }: KnownLines, drawn: KnownLines["code"]) =>
   ends.every((line) => line - 1 in drawn && line <= code.length);
 
+/** Reads each side of a file only once, for many questions about one unchanged page. */
+export const createDrawnReader = (): typeof readDrawnCode => {
+  const sides = new Map<string, KnownLines["code"]>();
+  return (side) => {
+    const drawn = sides.get(side) ?? readDrawnCode(side);
+    sides.set(side, drawn);
+    return drawn;
+  };
+};
+
 /** Finds out where lines are now, from what their code was. */
 export const findPlace = (
   { link }: Selection,
-  known?: KnownLines[] | null
+  known?: KnownLines[] | null,
+  readDrawn = readDrawnCode
 ): Place => {
   if (!findTable(link)?.querySelector(CODE)) {
     return "gone";
   }
   const sides = (known ?? []).map(
-    (lines) => [lines, readDrawnCode(lines.side)] as const
+    (lines) => [lines, readDrawn(lines.side)] as const
   );
   if (!sides.every((side) => isSameCode(...side))) {
     return "changed";
