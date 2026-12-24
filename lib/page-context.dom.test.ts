@@ -2,6 +2,8 @@
 // @vitest-environment-options { "url": "https://github.com/octo-org/hello-world/pull/123/files?w=1" }
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  buildChanges,
+  buildFilePage,
   CLASSIC_SPLIT,
   CLASSIC_UNIFIED,
   NEWER_SPLIT,
@@ -9,6 +11,8 @@ import {
 } from "../test/diff-page";
 import {
   clearPickedLines,
+  findCommits,
+  findFile,
   findSelectedCode,
   placeUnder,
   readDraggedLines,
@@ -159,4 +163,67 @@ describe("placeUnder", () => {
         .length
     );
   });
+});
+
+describe("findCommits", () => {
+  const commits = ["c1", "c2", "c3", "c4", "c5"];
+
+  it("reads the whole pull request, with the latest older commits", () => {
+    expect(findCommits(buildChanges("base", commits))).toEqual({
+      left: "base",
+      older: ["c4", "c3", "c2"],
+      right: "c5",
+    });
+  });
+
+  it("reads only the commits the user picked", () => {
+    expect(
+      findCommits(
+        buildChanges("base", commits, { baseOid: "c2", headOid: "c3" })
+      )
+    ).toEqual({ left: "c2", older: [], right: "c3" });
+  });
+
+  it("names no commit when GitHub changes its answer", () => {
+    for (const answer of [{}, { payload: { pullRequestsChangesRoute: {} } }]) {
+      expect(findCommits(answer)).toEqual({ left: "", older: [], right: "" });
+    }
+  });
+});
+
+describe("findFile", () => {
+  const lines = ["if (a) {", "", "\tb();", "}"];
+
+  it("reads the code signed out and signed in", () => {
+    const file = { code: lines, isCut: false, isDrawn: true };
+    expect(findFile(buildFilePage(lines))).toEqual(file);
+    expect(findFile(buildFilePage(lines, { signedIn: true }))).toEqual(file);
+  });
+
+  it("knows a document from code", () => {
+    expect(findFile(buildFilePage(lines, { isDocument: true }))).toEqual({
+      code: lines,
+      isCut: false,
+      isDrawn: false,
+    });
+  });
+
+  it("knows that a long file goes on", () => {
+    const long = Array.from({ length: 1200 }, (_, line) => `line ${line}`);
+    expect(findFile(buildFilePage(long))).toMatchObject({
+      code: long,
+      isCut: false,
+    });
+    expect(findFile(buildFilePage(long, { signedIn: true }))).toMatchObject({
+      code: long.slice(0, 1000),
+      isCut: true,
+    });
+  });
+
+  it.each(["", "Not found", buildFilePage([], { signedIn: true })])(
+    "finds no code in page %#",
+    (html) => {
+      expect(findFile(html).code).toEqual([]);
+    }
+  );
 });

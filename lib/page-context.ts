@@ -9,6 +9,34 @@ export interface Selection {
   link: string;
 }
 
+/** Lines of a file at one commit, where no push can change them. */
+export interface ExactLines extends Selection {
+  /** The file at that commit, line by line. It never leaves this page. */
+  code: string[];
+  /** The numbers of the first and last line. */
+  ends: number[];
+  /** Whether the file goes on after `code`. */
+  isCut: boolean;
+  /** The file and side in the diff, as in `diff-0aR`. */
+  side: string;
+}
+
+/** The commits on both sides of a diff. */
+interface Commits {
+  left: string;
+  /** Commits the right side may still be at when the page is older than the pull request, newest first. */
+  older: string[];
+  right: string;
+}
+
+/** What Pogo reads in GitHub's answer for its newer files page. */
+interface ChangesRoute {
+  commits?: { oid: string }[];
+  comparison?: Partial<
+    Record<"fullDiff" | "selectedRange", { baseOid?: string; headOid?: string }>
+  >;
+}
+
 export interface PullRequest {
   host: "github";
   kind: "pull-request";
@@ -38,7 +66,18 @@ const LINES =
   /#(?<id>diff-[\da-f]+)(?<range>(?<side>[LR])(?<start>\d+)(?:-(?<endSide>[LR])(?<end>\d+))?)$/u;
 
 /** A renamed file goes by its new path. */
-const DIFF_LABEL = /^Diff for: (?:.* renamed to )?/u;
+const DIFF_LABEL = /^Diff for: (?:(?<old>.*) renamed to )?/u;
+
+const COMMIT = /^[\da-f]{40,64}$/u;
+
+/** An empty line holds only a line break. */
+const LINE_END = /\n$/u;
+
+/** Each older commit costs a request, and most of the time a push or two is all the page missed. */
+const MAX_OLDER_COMMITS = 3;
+
+/** Signed in, GitHub's page for a file stops after this many lines. */
+const MAX_FILE_LINES = 1000;
 
 export const readPage = (address = ""): PullRequest | null => {
   const match = PULL_REQUEST.exec(address);
@@ -233,6 +272,208 @@ export const placeUnder = (
   }
   row.cells[1]?.append(element);
   line.after(row);
+};
+
+/** Finds the path a file had on the old side. */
+const findOldPath = (id: string, path: string) =>
+  document
+    .querySelector<HTMLElement>(`#${id} .file-info a[title*=" → "]`)
+    ?.title.split(" → ", 1)[0] ??
+  DIFF_LABEL.exec(
+    document.querySelector(`table[data-diff-anchor="${id}"]`)?.ariaLabel ?? ""
+  )?.groups?.old ??
+  path;
+
+/**
+ * Whether the page shows the same code as a file. It compares every line GitHub
+ * has drawn on that side, because a lone bracket is the same in many commits.
+ */
+const isSameCode = ({ code, ends, isCut, side }: ExactLines) => {
+  const id = side.slice(0, -1);
+  const drawn = new Map(
+    [
+      ...document.querySelectorAll<HTMLTableCellElement>(
+        `table[data-diff-anchor="${id}"] td:is([id^="${side}"], [data-line-anchor^="${side}"])`
+      ),
+    ].map((cell) => {
+      const line = cell.dataset.lineAnchor
+        ? cell
+        : cell.parentElement?.querySelector(`#${cell.id} ~ .blob-code`);
+      return [
+        Number((cell.dataset.lineAnchor ?? cell.id).slice(side.length)),
+        (line?.querySelector(".diff-text-inner, .blob-code-inner") ?? line)
+          ?.textContent,
+      ] as const;
+    })
+  );
+  return (
+    ends.every((line) => drawn.has(line) && line <= code.length) &&
+    [...drawn].every(
+      ([line, text]) => code[line - 1] === text || (isCut && line > code.length)
+    )
+  );
+};
+
+/** Whether the page still shows these lines. GitHub can draw newer ones in their place. */
+export const areOnPage = (lines: ExactLines[]) => lines.every(isSameCode);
+
+/** Finds the commits in GitHub's answer for its newer files page. */
+export const findCommits = (answer: {
+  payload?: Record<string, ChangesRoute | undefined>;
+}): Commits => {
+  const {
+    pullRequestsChangesRoute: all,
+    // Only some of the commits, picked by the user.
+    pullRequestsChangesWithRangeRoute: some,
+  } = answer.payload ?? {};
+  const { baseOid: left = "", headOid: right = "" } =
+    (some ? some.comparison?.selectedRange : all?.comparison?.fullDiff) ?? {};
+  const oids = (all?.commits ?? []).map(({ oid }) => oid);
+  return {
+    left,
+    older: oids
+      .slice(0, Math.max(oids.indexOf(right), 0))
+      .slice(-MAX_OLDER_COMMITS)
+      .reverse(),
+    right,
+  };
+};
+
+/** Finds the commits the diff compares. The classic page names them, the newer one has to be asked. */
+const readCommits = async (
+  { pathname }: URL,
+  { url }: PullRequest,
+  signal: AbortSignal
+) => {
+  const pull = `${new URL(url).pathname}/show_`;
+  const classic =
+    // On every view, until its list of files is opened.
+    document.querySelector(`[src^="${pull}toc?"]`)?.getAttribute("src") ??
+    document.querySelector<HTMLElement>(
+      `[data-url^="${pull}partial_comparison?"]`
+    )?.dataset.url;
+  if (classic) {
+    const named = new URL(classic, url).searchParams;
+    return {
+      left: named.get("sha1") ?? named.get("start_commit_oid") ?? "",
+      older: [],
+      right: named.get("sha2") ?? named.get("end_commit_oid") ?? "",
+    };
+  }
+  const response = await fetch(pathname, {
+    // It has the page's own address, so the back button could show it.
+    cache: "no-store",
+    headers: { accept: "application/json" },
+    redirect: "error",
+    signal,
+  });
+  return findCommits(await response.json());
+};
+
+/** Finds the code in GitHub's page for a file. Signed in, it is only in the lines drawn there. */
+export const findFile = (html: string) => {
+  const page = new DOMParser().parseFromString(html, "text/html");
+  const whole: unknown = JSON.parse(
+    page.querySelector('script[data-target="react-app.embeddedData"]')
+      ?.textContent || "{}"
+  ).payload?.["codeViewBlobLayoutRoute.StyledBlob"]?.rawLines;
+  const drawn = [...page.querySelectorAll(".react-file-line")].map(
+    ({ textContent }) => textContent
+  );
+  return {
+    code: (Array.isArray(whole) ? whole : drawn).map((line) =>
+      String(line).replace(LINE_END, "")
+    ),
+    isCut: !Array.isArray(whole) && drawn.length >= MAX_FILE_LINES,
+    /** GitHub draws no lines for a file it shows as a document, such as Markdown. */
+    isDrawn: drawn.length > 0,
+  };
+};
+
+/** Reads a file at a commit, and finds the link that shows its lines. */
+const readFile = async (link: string, signal: AbortSignal) => {
+  const read = async (shown: string) => {
+    const response = await fetch(shown, { redirect: "error", signal });
+    if (!response.ok && response.status !== 404) {
+      throw new Error("GitHub does not say what is in the file");
+    }
+    return {
+      ...findFile(await response.text()),
+      isMissing: !response.ok,
+      link: shown,
+    };
+  };
+  const file = await read(link);
+  if (file.isDrawn || file.isMissing) {
+    return file;
+  }
+  return file.code.length > 0
+    ? { ...file, link: `${link}?plain=1` }
+    : read(`${link}?plain=1`);
+};
+
+/**
+ * Finds the commit the selected lines are at, for each side they are on. Null
+ * unless the code on the page is the same there: GitHub names the newest commit
+ * even when the page still shows an older one.
+ */
+export const findExactLines = async (
+  { file, link }: Selection,
+  signal: AbortSignal
+): Promise<ExactLines[] | null> => {
+  const {
+    id = "",
+    side = "",
+    start = "",
+    endSide = side,
+    end = start,
+  } = LINES.exec(link)?.groups ?? {};
+  const page = readPage(link);
+
+  const findSide = async (
+    { left, older, right }: Commits,
+    [from = "", to = from]: string[]
+  ) => {
+    const isOld = from.startsWith("L");
+    const path = isOld ? findOldPath(id, file) : file;
+    const ends = [from, to].map((line) => Number(line.slice(1)));
+    for (const commit of (isOld ? [left] : [right, ...older]).filter((oid) =>
+      COMMIT.test(oid)
+    )) {
+      const address = `https://github.com/${page?.owner}/${page?.repo}/blob/${commit}/${path.split("/").map(encodeURIComponent).join("/")}`;
+      // biome-ignore lint/performance/noAwaitInLoops: an older commit is only needed when the newer one is not it
+      const { code, isCut, link: shown } = await readFile(address, signal);
+      const lines = {
+        code,
+        ends,
+        file: path,
+        isCut,
+        lines: `${describeLines(`#${id}${from}${from === to ? "" : `-${to}`}`)} at ${commit.slice(0, 7)}`,
+        link: `${shown}#${[...new Set(ends)].map((line) => `L${line}`).join("-")}`,
+        side: `${id}${from[0]}`,
+      };
+      if (isSameCode(lines)) {
+        return lines;
+      }
+    }
+    return null;
+  };
+
+  try {
+    const commits = page && (await readCommits(new URL(link), page, signal));
+    const first = `${side}${start}`;
+    const last = `${endSide}${end}`;
+    const found =
+      commits &&
+      (await Promise.all(
+        (side === endSide ? [[first, last]] : [[first], [last]]).map((ends) =>
+          findSide(commits, ends)
+        )
+      ));
+    return found?.every((lines) => lines !== null) ? found : null;
+  } catch {
+    return null;
+  }
 };
 
 /** Whether GitHub shows its dark theme, which the user can pick apart from the system's. */

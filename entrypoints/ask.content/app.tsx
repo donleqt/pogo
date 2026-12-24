@@ -10,9 +10,11 @@ import { browser } from "wxt/browser";
 import type { ContentScriptContext } from "wxt/utils/content-script-context";
 import type { PageRequest, WorkerRequest } from "@/lib/ask";
 import { buildQuestion } from "@/lib/ask";
-import type { Selection } from "@/lib/page-context";
+import type { ExactLines, Selection } from "@/lib/page-context";
 import {
+  areOnPage,
   clearPickedLines,
+  findExactLines,
   findSelectedCode,
   isDark,
   placeUnder,
@@ -28,6 +30,9 @@ import { findSpot, GAP } from "./spot";
 
 /** Names the mark on dragged lines while their box is open. The browser drops its own when the box takes the focus. */
 export const MARK = "pogo-lines";
+
+/** How long a draft waits for the exact commit, in milliseconds. */
+const MAX_WAIT = 3000;
 
 /** Follows the selected lines: the button next to the pointer, the box under the last line. `host` is the element it is drawn in. */
 export const App = ({
@@ -47,6 +52,7 @@ export const App = ({
   const [spot, setSpot] = useState<Spot | null>(null);
   const address = useRef(location.href);
   const asked = useRef<string>(undefined);
+  const exact = useRef<Promise<ExactLines[] | null>>(undefined);
   const frame = useRef(0);
   const pressed = useRef<PointerEvent | null>(null);
   const released = useRef<Release | null>(null);
@@ -153,6 +159,22 @@ export const App = ({
     }
     return true;
   });
+
+  // The user types while GitHub answers, so a draft rarely waits.
+  const isOpen = step !== "button";
+  useEffect(() => {
+    if (!(selection && isOpen)) {
+      return;
+    }
+    const controller = new AbortController();
+    exact.current = findExactLines(selection, controller.signal);
+    return () => controller.abort();
+  }, [isOpen, selection]);
+
+  /** Whether the box still asks about these lines. */
+  const isAsking = useEffectEvent(
+    (about: Selection) => step === "question" && about === selection
+  );
 
   /** Shows that the draft opened, unless the user moved on to another question meanwhile. */
   const finish = useEffectEvent((sent: Selection, text: string) => {
@@ -284,9 +306,23 @@ export const App = ({
     }
     sending.current = true;
     try {
+      const found = await Promise.race([
+        exact.current,
+        new Promise<null>((done) => {
+          setTimeout(done, MAX_WAIT, null);
+        }),
+      ]);
+      // Closed while it waited.
+      if (!isAsking(selection)) {
+        return;
+      }
+      const message = buildQuestion(found ?? [selection], question);
       if (
         await browser.runtime.sendMessage({
-          message: buildQuestion(selection, question),
+          message:
+            found && areOnPage(found) && message.length <= MAX_MESSAGE_LENGTH
+              ? message
+              : buildQuestion([selection], question),
           page,
         } satisfies WorkerRequest)
       ) {
@@ -322,7 +358,9 @@ export const App = ({
           <AskBox
             drafted={step === "opened" ? "Opened in T3 Code" : undefined}
             lines={selection.lines}
-            maxLength={MAX_MESSAGE_LENGTH - buildQuestion(selection, "").length}
+            maxLength={
+              MAX_MESSAGE_LENGTH - buildQuestion([selection], "").length
+            }
             onChange={setQuestion}
             onClose={() => {
               setStep("button");

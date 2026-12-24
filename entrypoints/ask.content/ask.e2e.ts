@@ -1,6 +1,8 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 import {
+  buildChanges,
+  buildFilePage,
   CLASSIC_SPLIT,
   CLASSIC_UNIFIED,
   NEWER_SPLIT,
@@ -9,6 +11,16 @@ import {
 import { launchExtension } from "../../test/extension";
 
 const FILES = "https://github.com/octo-org/hello-world/pull/123/files?w=1";
+const REPO = "https://github.com/octo-org/hello-world";
+const [BASE = "", FIRST = "", SECOND = "", HEAD = ""] = [
+  "a",
+  "b",
+  "c",
+  "d",
+].map((digit) => digit.repeat(40));
+/** What `NEWER_UNIFIED` shows, before and after the change. */
+const OLD_CODE = ["one", "two", "three", "removed", "kept"];
+const NEW_CODE = ["one", "two", "three", "added", "kept"];
 const LINK = "https://app.t3.codes/new?pr=octo-org/hello-world/123";
 
 /** Starts the browser with the switch on. */
@@ -19,6 +31,16 @@ const launch = async () => {
   return {
     ...extension,
     askButton: tab.getByRole("button", { name: "Ask agent" }),
+    /** Answers with a file's code at a commit. */
+    answerFile: (
+      path: string,
+      code: string[] | null,
+      options?: Parameters<typeof buildFilePage>[1]
+    ) =>
+      extension.answer(
+        `${REPO}/blob/${path}`,
+        code && buildFilePage(code, options)
+      ),
     field: tab.getByRole("textbox", { name: "Ask about" }),
     /** Runs `send`, which acts on the page, and returns the message it drafts. */
     getDraft: async (send: () => Promise<unknown>) => {
@@ -535,5 +557,169 @@ test("scrolls the whole box into view", async () => {
   await expect(
     tab.getByRole("button", { name: "Draft in T3 Code" })
   ).toBeInViewport({ ratio: 1 });
+  await context.close();
+});
+
+test("links to the exact commit", async () => {
+  const { answer, answerFile, askButton, context, field, getDraft, show, tab } =
+    await launch();
+  await answer(
+    `${REPO}/pull/123/files`,
+    buildChanges(BASE, [FIRST, SECOND, HEAD])
+  );
+  await answer(
+    `${REPO}/pull/123/changes/${SECOND}`,
+    buildChanges(BASE, [FIRST, SECOND, HEAD], {
+      baseOid: FIRST,
+      headOid: SECOND,
+    })
+  );
+  const drafts = async (address: string, html: string, about: string) => {
+    await show(address, html);
+    await askButton.click();
+    await field.fill("Why?");
+    expect(
+      await getDraft(() => tab.keyboard.press("ControlOrMeta+Enter"))
+    ).toBe(`About ${about}\n\nWhy?`);
+  };
+  const oldEnd = `src/before.ts, old line 4 at aaaaaaa: ${REPO}/blob/${BASE}/src/before.ts#L4`;
+
+  for (const signedIn of [true, false]) {
+    // biome-ignore lint/performance/noAwaitInLoops: one tab, one page at a time
+    await answerFile(`${BASE}/src/before.ts`, OLD_CODE, { signedIn });
+    await answerFile(`${HEAD}/src/after.ts`, NEW_CODE, { signedIn });
+    await drafts(
+      `${FILES}#diff-0bR4-R5`,
+      NEWER_UNIFIED,
+      `src/after.ts, lines 4-5 at ddddddd: ${REPO}/blob/${HEAD}/src/after.ts#L4-L5`
+    );
+    await drafts(`${FILES}#diff-0bL4`, NEWER_UNIFIED, oldEnd);
+    await drafts(
+      `${FILES}#diff-0bL4-R4`,
+      NEWER_UNIFIED,
+      `${oldEnd} to src/after.ts, line 4 at ddddddd: ${REPO}/blob/${HEAD}/src/after.ts#L4`
+    );
+  }
+
+  // One commit's view compares it with the one before it.
+  await answerFile(`${FIRST}/src/before.ts`, OLD_CODE);
+  await answerFile(`${SECOND}/src/after.ts`, NEW_CODE);
+  await drafts(
+    `${REPO}/pull/123/changes/${SECOND}#diff-0bL4-R4`,
+    NEWER_UNIFIED,
+    `src/before.ts, old line 4 at bbbbbbb: ${REPO}/blob/${FIRST}/src/before.ts#L4 to src/after.ts, line 4 at ccccccc: ${REPO}/blob/${SECOND}/src/after.ts#L4`
+  );
+
+  // A document shows its lines only when asked for them. Signed in, only then does its page have the code.
+  const guide = `${HEAD}/docs/%C3%A9t%C3%A9%20%231%3F.md`;
+  for (const signedIn of [true, false]) {
+    // biome-ignore lint/performance/noAwaitInLoops: one tab, one page at a time
+    await answerFile(guide, NEW_CODE, { isDocument: true, signedIn });
+    await answerFile(`${guide}?plain=1`, NEW_CODE, { signedIn });
+    await drafts(
+      `${FILES}#diff-0bR4`,
+      NEWER_UNIFIED.replace("src/after.ts", "docs/été #1?.md"),
+      `docs/été #1?.md, line 4 at ddddddd: ${REPO}/blob/${guide}?plain=1#L4`
+    );
+  }
+
+  // The classic page names the commits itself.
+  await answer(`${REPO}/pull/123/files`, null);
+  const code = Array.from({ length: 13 }, (_, line) => `new ${line + 1}`);
+  await answerFile(`${HEAD}/src/first.ts`, code);
+  for (const commits of [
+    `<details-menu src="/octo-org/hello-world/pull/123/show_toc?base_sha=${BASE}&amp;sha1=${BASE}&amp;sha2=${HEAD}"></details-menu>`,
+    `<div data-url="/octo-org/hello-world/pull/123/show_partial_comparison?end_commit_oid=${HEAD}&amp;start_commit_oid=${BASE}"></div>`,
+  ]) {
+    // biome-ignore lint/performance/noAwaitInLoops: one tab, one page at a time
+    await drafts(
+      `${FILES}#diff-0aR12-R13`,
+      `${commits}${CLASSIC_SPLIT}`,
+      `src/first.ts, lines 12-13 at ddddddd: ${REPO}/blob/${HEAD}/src/first.ts#L12-L13`
+    );
+  }
+  await context.close();
+});
+
+test("never names a commit where the code is not the same", async () => {
+  const { answer, answerFile, askButton, context, field, getDraft, show, tab } =
+    await launch();
+  await answer(
+    `${REPO}/pull/123/files`,
+    buildChanges(BASE, [FIRST, SECOND, HEAD])
+  );
+  const getAbout = async () => {
+    await show(`${FILES}#diff-0bR5`, NEWER_UNIFIED);
+    await askButton.click();
+    await field.fill("Why?");
+    return getDraft(() => tab.keyboard.press("ControlOrMeta+Enter"));
+  };
+  const today = `About src/after.ts, line 5: ${FILES}#diff-0bR5\n\nWhy?`;
+
+  // Line 5 is the same by chance after a push, but the line above it is not.
+  await answerFile(`${HEAD}/src/after.ts`, ["", "", "", "pushed", "kept"]);
+  await answerFile(`${SECOND}/src/after.ts`, NEW_CODE);
+  expect(await getAbout()).toBe(
+    `About src/after.ts, line 5 at ccccccc: ${REPO}/blob/${SECOND}/src/after.ts#L5\n\nWhy?`
+  );
+
+  // A force push leaves no commit with the code on the page.
+  await answerFile(`${SECOND}/src/after.ts`, null);
+  await answerFile(`${FIRST}/src/after.ts`, NEW_CODE.slice(0, 4));
+  expect(await getAbout()).toBe(today);
+
+  // Signed in, GitHub draws only the first 1000 lines of a file.
+  const long = [...NEW_CODE, ...Array.from({ length: 1200 }, String)];
+  await answerFile(`${HEAD}/src/after.ts`, long, { signedIn: true });
+  await show(
+    `${FILES}#diff-0bR1100`,
+    NEWER_UNIFIED.replace("R5", "R1100").replace("kept", long[1099] ?? "")
+  );
+  await askButton.click();
+  await field.fill("Why?");
+  expect(await getDraft(() => tab.keyboard.press("ControlOrMeta+Enter"))).toBe(
+    `About src/after.ts, line 1100: ${FILES}#diff-0bR1100\n\nWhy?`
+  );
+
+  // GitHub can draw newer code in place of the lines while the box is open.
+  await answerFile(`${HEAD}/src/after.ts`, NEW_CODE);
+  await show(`${FILES}#diff-0bR5`, NEWER_UNIFIED);
+  const found = tab.waitForResponse(`${REPO}/blob/${HEAD}/src/after.ts`);
+  await askButton.click();
+  await field.fill("Why?");
+  await found;
+  await tab.getByText("kept").evaluate((line) => {
+    line.textContent = "pushed";
+  });
+  expect(await getDraft(() => tab.keyboard.press("ControlOrMeta+Enter"))).toBe(
+    today
+  );
+  await context.close();
+});
+
+test("waits a moment for the commit, and not after a cancel", async () => {
+  const { answer, askButton, context, field, getDraft, show, tab } =
+    await launch();
+  const { promise: held, resolve: release } = Promise.withResolvers<void>();
+  await answer(`${REPO}/pull/123/files`, buildChanges(BASE, [HEAD]), {
+    wait: held,
+  });
+  await show(`${FILES}#diff-0bR5`, NEWER_UNIFIED);
+  const threads: Page[] = [];
+  context.on("page", (page) => threads.push(page));
+  await askButton.click();
+  await field.fill("Why?");
+  await tab.keyboard.press("ControlOrMeta+Enter");
+  await tab.getByRole("button", { name: "Cancel" }).click();
+  await expect(field).toHaveCount(0);
+
+  await tab.evaluate(() => history.replaceState(null, "", "#diff-0bR4"));
+  await askButton.click();
+  await field.fill("And this?");
+  expect(await getDraft(() => tab.keyboard.press("ControlOrMeta+Enter"))).toBe(
+    `About src/after.ts, line 4: ${FILES}#diff-0bR4\n\nAnd this?`
+  );
+  expect(threads).toHaveLength(1);
+  release();
   await context.close();
 });

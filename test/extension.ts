@@ -111,6 +111,19 @@ export const launchExtension = async ({
 
   return {
     allowGitHub,
+    /** Answers the page's own requests for an address, as GitHub would. Nothing there is a 404. */
+    answer: (
+      address: string,
+      body: string | object | null,
+      { wait }: { wait?: Promise<unknown> } = {}
+    ) =>
+      context.route(address, async (route) => {
+        await wait;
+        await route.fulfill({
+          body: typeof body === "string" ? body : JSON.stringify(body),
+          status: body === null ? 404 : 200,
+        });
+      }),
     /** Removes the shortcut, as a user can in Chrome's own settings. */
     clearShortcut: async () => {
       const settings = await context.newPage();
@@ -149,7 +162,14 @@ export const launchExtension = async ({
     show: async (address: string, html: string) => {
       await context.route(
         ({ href }) => href === address.split("#", 1)[0],
-        (route) => route.fulfill({ body: html, contentType: "text/html" })
+        (route) =>
+          // GitHub has data at the same address, for a page that asks.
+          route.request().headers().accept === "application/json"
+            ? route.fallback()
+            : route.fulfill({
+                body: html,
+                contentType: "text/html; charset=utf-8",
+              })
       );
       await tab.goto("about:blank");
       await tab.goto(address);

@@ -51,3 +51,52 @@ export const NEWER_SPLIT = buildNewer(`
     <td></td><td></td>
     <td>5</td><td data-line-anchor="${RENAMED_FILE}R5">new</td>
   </tr>`);
+
+/** GitHub's answer for the newer files page, cut down to what Pogo reads. Commits are oldest first. */
+export const buildChanges = (
+  base: string,
+  commits: string[],
+  selectedRange?: { baseOid: string; headOid: string }
+) => ({
+  payload: {
+    [selectedRange
+      ? "pullRequestsChangesWithRangeRoute"
+      : "pullRequestsChangesRoute"]: {
+      commits: commits.map((oid) => ({ oid })),
+      comparison: {
+        fullDiff: { baseOid: base, headOid: commits.at(-1) ?? "" },
+        selectedRange,
+      },
+    },
+  },
+});
+
+/**
+ * GitHub's page for a file. Signed in, the code is only in the lines it draws,
+ * up to 1000. Signed out, it is also whole in the page's data. A file shown as
+ * a document has no lines.
+ */
+export const buildFilePage = (
+  lines: string[],
+  { isDocument = false, signedIn = false } = {}
+) => `
+  <script type="application/json" data-target="react-app.embeddedData">${JSON.stringify(
+    signedIn
+      ? {}
+      : {
+          payload: {
+            "codeViewBlobLayoutRoute.StyledBlob": { rawLines: lines },
+          },
+        }
+  )}</script>
+  ${
+    isDocument
+      ? "<article>A document</article>"
+      : lines
+          .slice(0, 1000)
+          .map(
+            (line, index) =>
+              `<div id="LC${index + 1}" class="react-file-line"><span>${line}</span>${line ? "" : "\n"}</div>`
+          )
+          .join("")
+  }`;
