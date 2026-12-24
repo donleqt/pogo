@@ -22,6 +22,15 @@ export interface PullRequest {
 /** Lists the pull requests that wait for the signed-in user's review. */
 export const REVIEW_REQUESTS = "https://github.com/pulls/review-requested";
 
+/** The pages Pogo may read once the user turns on the review count. */
+export const GITHUB = "https://github.com/*";
+
+/** GitHub answers this search with JSON. It leaves out requests made to a team. */
+const WAITING_REVIEWS = `https://github.com/search?${new URLSearchParams({
+  q: "is:open is:pr archived:false user-review-requested:@me",
+  type: "pullrequests",
+})}`;
+
 const PULL_REQUEST =
   /^https:\/\/github\.com\/(?<owner>[\w.-]+)\/(?<repo>[\w.-]+)\/pull\/(?<number>[1-9]\d*)(?=[/?#]|$)/u;
 
@@ -159,4 +168,44 @@ export const getCurrentPage = async (): Promise<PullRequest | null> => {
       link,
     },
   };
+};
+
+/**
+ * Finds the number of waiting reviews in GitHub's answer. Anything but a full
+ * answer for a signed-in user is null. Signed out, GitHub counts zero. The count
+ * may miss the organizations it lists as protected.
+ */
+export const findReviewCount = (answer: {
+  error?: string;
+  payload?: { blackbirdSearchRoute?: Record<string, unknown> };
+}): number | null => {
+  const {
+    errors,
+    logged_in: signedIn,
+    protected_org_logins: hidden,
+    result_count: count,
+    warn_limited_results: limited,
+  } = answer.payload?.blackbirdSearchRoute ?? {};
+  return signedIn === true &&
+    limited !== true &&
+    [errors, hidden].every(
+      (list) => Array.isArray(list) && list.length === 0
+    ) &&
+    Number.isInteger(count)
+    ? Number(count)
+    : null;
+};
+
+/** Reads how many pull requests wait for the signed-in user's review, or null when GitHub does not say. */
+export const readReviewCount = async () => {
+  try {
+    const response = await fetch(WAITING_REVIEWS, {
+      credentials: "include",
+      headers: { accept: "application/json" },
+      signal: AbortSignal.timeout(15_000),
+    });
+    return findReviewCount(await response.json());
+  } catch {
+    return null;
+  }
 };

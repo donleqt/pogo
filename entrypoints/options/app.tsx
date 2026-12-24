@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/empty";
 import {
   Field,
+  FieldContent,
   FieldDescription,
   FieldLabel,
   FieldLegend,
@@ -40,9 +41,11 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Switch } from "@/components/ui/switch";
 import { toast } from "@/components/ui/toast";
 import type { Action } from "@/lib/actions";
 import { storedActions } from "@/lib/actions";
+import { turnOffReviewCount, turnOnReviewCount } from "@/lib/review-count";
 import type { OpenIn } from "@/lib/thread-bridge";
 import { storedOpenIn } from "@/lib/thread-bridge";
 import { ActionForm } from "./action-form";
@@ -57,12 +60,15 @@ const showFailure = () =>
 
 export const App = ({
   savedActions,
+  savedCounting,
   savedOpenIn,
 }: {
   savedActions: Action[];
+  savedCounting: boolean;
   savedOpenIn: OpenIn;
 }) => {
   const [actions, setActions] = useState(savedActions);
+  const [counting, setCounting] = useState(savedCounting);
   const [openIn, setOpenIn] = useState(savedOpenIn);
   const addButton = useRef<HTMLButtonElement>(null);
 
@@ -212,6 +218,34 @@ export const App = ({
           can remember your answer.
         </FieldDescription>
       </FieldSet>
+
+      <Field orientation="horizontal">
+        <FieldContent>
+          <FieldLabel className="text-base" htmlFor="review-count">
+            Show review count
+          </FieldLabel>
+          <FieldDescription id="review-count-help">
+            A number on the Pogo icon for pull requests waiting on your review.
+          </FieldDescription>
+        </FieldContent>
+        <Switch
+          aria-describedby="review-count-help"
+          checked={counting}
+          id="review-count"
+          onCheckedChange={async (on) => {
+            try {
+              // The switch moves only after the user answers Chrome's prompt.
+              setCounting(on && (await turnOnReviewCount()));
+              if (!on) {
+                await turnOffReviewCount();
+              }
+            } catch {
+              setCounting(counting);
+              showFailure();
+            }
+          }}
+        />
+      </Field>
 
       <DialogPrimitive.Root disablePointerDismissal handle={formDialog}>
         {({ payload: action }) => (

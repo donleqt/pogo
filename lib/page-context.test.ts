@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { describeLines, readPage } from "./page-context";
+import { buildAnswer } from "../test/github";
+import { describeLines, findReviewCount, readPage } from "./page-context";
 
 const pullRequest = {
   host: "github",
@@ -54,5 +55,24 @@ describe("describeLines", () => {
         `https://github.com/octo-org/hello-world/pull/123/files#diff-0a1b${lines}`
       )
     ).toBe(words);
+  });
+});
+
+describe("findReviewCount", () => {
+  it.each([0, 3, 120])("reads %i", (count) => {
+    expect(findReviewCount(buildAnswer({ result_count: count }))).toBe(count);
+  });
+
+  it.each([
+    ["is signed out", buildAnswer({ logged_in: false, result_count: 0 })],
+    ["refuses", { error: "Couldn’t authenticate you" }],
+    ["reports an error", buildAnswer({ errors: [{ message: "Timed out" }] })],
+    ["hides results", buildAnswer({ protected_org_logins: ["octo-org"] })],
+    ["limits results", buildAnswer({ warn_limited_results: true })],
+    ["rounds the number", buildAnswer({ result_count: "3K" })],
+    ["drops the number", buildAnswer({ result_count: undefined })],
+    ["renames the list of errors", buildAnswer({ errors: undefined })],
+  ])("finds no number when GitHub %s", (_, answer) => {
+    expect(findReviewCount(answer)).toBeNull();
   });
 });

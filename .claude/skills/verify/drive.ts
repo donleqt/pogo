@@ -317,6 +317,11 @@ try {
       `chrome.storage.local.set({ actions: ${values.actions} })`
     );
   }
+  // Each start is a first install, which opens this page over the tab.
+  const welcome = await poll(async () =>
+    context.pages().find((page) => page.url().endsWith("/welcome.html"))
+  );
+  await welcome?.close();
   mkdirSync(values.out, { recursive: true });
   await tab.goto(address, { waitUntil: "domcontentloaded" });
   if (values.as) {

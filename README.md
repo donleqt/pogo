@@ -46,6 +46,8 @@ Add, edit, reorder or remove actions in the settings, behind the gear in the pop
 
 **Review requests** in the popup opens GitHub's list of pull requests waiting for your review.
 
+**Show review count**, in the settings, puts the number of pull requests that ask you personally for a review on the Pogo icon and in the popup. It is off until you turn it on. It needs you to be signed in to GitHub in the same browser.
+
 Press <kbd>Alt</kbd>+<kbd>P</kbd> to run the first action in the popup, or to type its question. Until you change the list, that is **Open thread**, or **Ask about these lines** when you have lines selected. Change the shortcut at `chrome://extensions/shortcuts`.
 
 ## Privacy
@@ -56,7 +58,15 @@ its shortcut. Choosing an action opens a link that contains the pull request
 address and the drafted message, if the action has one. The link goes to T3
 Code's website or, if you choose the desktop app, straight to the app. The
 message can name the file and the lines you selected and has the question you
-type, never the code. Pogo sends nothing else anywhere.
+type, never the code.
+
+If you turn on **Show review count**, Pogo asks GitHub every few minutes, and
+when you open it, how many pull requests wait for your review, using the login
+your browser already has. Chrome's prompt says "read and change"; Pogo only
+reads. The number stays in your browser. Turning the switch off removes the
+access.
+
+Pogo sends nothing else anywhere.
 
 Pogo keeps your actions and settings in your browser. Its use of information
 follows the Chrome Web Store User Data Policy, including the Limited Use
