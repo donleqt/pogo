@@ -13,7 +13,7 @@ export default defineConfig({
     },
     // The shortcut opens the popup, which Chrome allows from this version.
     minimum_chrome_version: "127",
-    name: "Pogo: Open GitHub Pull Requests in T3 Code",
+    name: "Pogo: Ask Your Agent About GitHub Pull Requests",
     permissions: ["activeTab", "scripting", "storage"],
   },
   modules: ["@wxt-dev/module-react", "@wxt-dev/auto-icons"],
