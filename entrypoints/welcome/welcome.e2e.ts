@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { launchExtension } from "../../test/extension";
 import { SESSION, startGitHub } from "../../test/github";
 
-test("offers the review count after the install, not after an update", async () => {
+test("turns on after the install, and stays on after an update", async () => {
   const github = await startGitHub();
   const {
     allowGitHub,
@@ -16,9 +16,9 @@ test("offers the review count after the install, not after an update", async () 
   await context.addCookies([SESSION]);
   await allowGitHub();
   await expect(welcome.getByRole("heading")).toHaveText(
-    "See review requests at a glance"
+    "Ask about code where you read it"
   );
-  await welcome.getByRole("button", { name: "Show review count" }).click();
+  await welcome.getByRole("button", { name: "Turn on" }).click();
   await expectBadge("3");
   await expect.poll(() => welcome.isClosed()).toBe(true);
 
@@ -29,7 +29,7 @@ test("offers the review count after the install, not after an update", async () 
     expect(await tab.evaluate("chrome.action.getBadgeText({})")).toBe("5");
   }).toPass({ timeout: 5000 });
   await expect(
-    tab.getByRole("switch", { name: "Show review count" })
+    tab.getByRole("switch", { name: "Ask agent and review count" })
   ).toBeChecked();
   expect(context.pages()).toHaveLength(1);
 
@@ -37,15 +37,31 @@ test("offers the review count after the install, not after an update", async () 
   github.close();
 });
 
-test("skips the review count", async () => {
+test("offers a line to try, then stays off when skipped", async () => {
   const { context, expectBadge, settingsUrl, tab, welcome } =
     await launchExtension({ keepWelcome: true });
+  await welcome.getByRole("button", { name: "Ask agent" }).click();
+  const field = welcome.getByRole("textbox", { name: "Ask about line 42" });
+  await expect(field).toBeFocused();
+  await field.fill("Why null?");
+  await welcome.keyboard.press("Escape");
+  await welcome.getByRole("button", { name: "Ask agent" }).click();
+  await expect(field).toHaveValue("Why null?");
+  await welcome.keyboard.press("ControlOrMeta+Enter");
+  await expect(welcome.getByRole("status")).toHaveText(
+    "On a pull request, this opens in T3 Code"
+  );
+  expect(context.pages()).toHaveLength(2);
+  await welcome.getByRole("button", { name: "Done" }).click();
+  await welcome.getByRole("button", { name: "Ask agent" }).click();
+  await expect(field).toHaveValue("");
+
   await welcome.getByRole("button", { name: "Skip for now" }).click();
   await expect.poll(() => welcome.isClosed()).toBe(true);
   await expectBadge("");
   await tab.goto(settingsUrl);
   await expect(
-    tab.getByRole("switch", { name: "Show review count" })
+    tab.getByRole("switch", { name: "Ask agent and review count" })
   ).not.toBeChecked();
   await context.close();
 });

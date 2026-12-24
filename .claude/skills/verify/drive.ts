@@ -15,11 +15,13 @@ const { positionals, values } = parseArgs({
     as: { type: "string" },
     ask: { type: "string" },
     click: { type: "string" },
+    done: { type: "boolean" },
     drag: { type: "string" },
     edit: { type: "string" },
     headed: { type: "boolean" },
     lines: { type: "string" },
     numbers: { type: "string" },
+    on: { type: "boolean" },
     out: { default: ".output/verify", type: "string" },
     remove: { type: "string" },
     settings: { type: "boolean" },
@@ -97,38 +99,21 @@ const readPopup = async (browser: CDPSession) => {
     "popup:",
     JSON.stringify(await poll(() => evaluate("document.body.innerText")))
   );
-  const capture = async (name: string) => {
-    for (const scheme of ["dark", "light"]) {
-      // biome-ignore lint/performance/noAwaitInLoops: one popup, one scheme at a time
-      await send("Emulation.setEmulatedMedia", {
-        features: [{ name: "prefers-color-scheme", value: scheme }],
-      });
-      // The buttons fade to the new colours.
-      await sleep(400);
-      const { data } = await send("Page.captureScreenshot");
-      writeFileSync(
-        join(values.out, `${name}-${scheme}.png`),
-        Buffer.from(data, "base64")
-      );
-    }
-  };
-  await capture("popup");
+  for (const scheme of ["dark", "light"]) {
+    // biome-ignore lint/performance/noAwaitInLoops: one popup, one scheme at a time
+    await send("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-color-scheme", value: scheme }],
+    });
+    // The buttons fade to the new colours.
+    await sleep(400);
+    const { data } = await send("Page.captureScreenshot");
+    writeFileSync(
+      join(values.out, `popup-${scheme}.png`),
+      Buffer.from(data, "base64")
+    );
+  }
 
   return {
-    ask: async (question: string) => {
-      if (!(await evaluate("document.activeElement.matches('textarea')"))) {
-        throw new Error("The popup has no focused box");
-      }
-      await send("Input.insertText", { text: question });
-      await capture("asked");
-      await send("Input.dispatchKeyEvent", {
-        code: "Enter",
-        key: "Enter",
-        text: "\r",
-        type: "keyDown",
-        windowsVirtualKeyCode: 13,
-      });
-    },
     click: async (name: string) => {
       if (
         !(await evaluate(
@@ -227,6 +212,44 @@ const select = async (tab: Page) => {
   }
 };
 
+/** Turns the switch on. Access given in Chrome's own settings first keeps its prompt away, which no script can click. */
+const turnOn = async (extensionId: string) => {
+  const settings = await context.newPage();
+  await settings.goto("chrome://extensions");
+  await settings.evaluate(
+    `chrome.developerPrivate.addHostPermission("${extensionId}", "https://github.com/*")`
+  );
+  await settings.goto(`chrome-extension://${extensionId}/options.html`);
+  await settings.getByRole("switch").click();
+  await settings.getByRole("switch", { checked: true }).waitFor();
+  await settings.close();
+};
+
+/** Types the question in the box on the page, captures it and drafts it. */
+const ask = async (tab: Page, question: string) => {
+  const capture = async (name: string) => {
+    for (const colorScheme of ["dark", "light"] as const) {
+      // biome-ignore lint/performance/noAwaitInLoops: one page, one scheme at a time
+      await tab.emulateMedia({ colorScheme });
+      await sleep(400);
+      await tab.screenshot({
+        path: join(values.out, `${name}-${colorScheme}.png`),
+      });
+    }
+  };
+  if (!values.shortcut) {
+    await capture("selected");
+    await tab.getByRole("button", { name: "Ask agent" }).click();
+  }
+  await tab.getByRole("textbox", { name: "Ask about" }).waitFor();
+  await tab.keyboard.type(question);
+  await capture("asked");
+  await tab.keyboard.press("ControlOrMeta+Enter");
+  await tab.getByRole("status").waitFor();
+  await tab.bringToFront();
+  await capture("opened");
+};
+
 /** Makes the changes the options ask for on the settings screen, then prints the list and captures it. */
 const changeSettings = async (settings: Page) => {
   const button = (name: string) =>
@@ -323,6 +346,10 @@ try {
   );
   await welcome?.close();
   mkdirSync(values.out, { recursive: true });
+  const extensionId = new URL(worker.url()).host;
+  if (values.on || values.ask) {
+    await turnOn(extensionId);
+  }
   await tab.goto(address, { waitUntil: "domcontentloaded" });
   if (values.as) {
     // The newer page replaces its first render, and what was selected in it.
@@ -336,7 +363,6 @@ try {
   await tab.screenshot({ path: join(values.out, "page.png") });
   console.log("page:", tab.url());
 
-  const extensionId = new URL(worker.url()).host;
   if (
     [
       values.settings,
@@ -367,16 +393,14 @@ try {
       type: "rawKeyDown",
       windowsVirtualKeyCode: 80,
     });
-    if (values.ask) {
-      await (await readPopup(browser)).ask(values.ask);
-    }
-  } else {
+  } else if (!values.ask) {
     const popup = await openPopup(browser, extensionId);
-    if (values.ask) {
-      await popup.ask(values.ask);
-    } else if (values.click) {
+    if (values.click) {
       await popup.click(values.click);
     }
+  }
+  if (values.ask) {
+    await ask(tab, values.ask);
   }
 
   if (values.ask || values.click || values.shortcut) {
@@ -389,6 +413,12 @@ try {
     if (opened) {
       console.log(Object.fromEntries(new URL(opened.url).searchParams));
     }
+  }
+  if (values.done) {
+    await tab.getByRole("button", { name: "Done" }).click();
+    await sleep(400);
+    await tab.screenshot({ path: join(values.out, "done.png") });
+    console.log("done:", tab.url());
   }
 } finally {
   await context.close();

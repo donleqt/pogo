@@ -9,7 +9,7 @@ const findPopup = async (browser: CDPSession) =>
     url.endsWith("/popup.html")
   )?.targetId;
 
-/** Waits for the popup. Playwright has no page for one, so this returns ways to run code and press keys in it. */
+/** Waits for the popup. Playwright has no page for one, so this returns a way to run code in it. */
 const attachPopup = async (browser: CDPSession) => {
   await expect.poll(() => findPopup(browser)).toBeDefined();
   const { sessionId } = await browser.send("Target.attachToTarget", {
@@ -32,17 +32,9 @@ const attachPopup = async (browser: CDPSession) => {
 
   return {
     evaluate: async (expression: string): Promise<unknown> =>
-      (await send("Runtime.evaluate", { expression })).result.value,
-    pressEnter: (modifiers = 0) =>
-      send("Input.dispatchKeyEvent", {
-        code: "Enter",
-        key: "Enter",
-        modifiers,
-        text: "\r",
-        type: "keyDown",
-        windowsVirtualKeyCode: 13,
-      }),
-    type: (text: string) => send("Input.insertText", { text }),
+      // Chrome takes this for the user, who alone can turn Pogo on.
+      (await send("Runtime.evaluate", { expression, userGesture: true })).result
+        .value,
   };
 };
 
@@ -104,16 +96,19 @@ export const launchExtension = async ({
     await welcome.close();
   }
 
+  const settingsUrl = `chrome-extension://${extensionId}/options.html`;
+  /** Gives Pogo access to GitHub from Chrome's own settings, so its prompt, which no test can click, does not show. */
+  const allowGitHub = async () => {
+    const settings = await context.newPage();
+    await settings.goto("chrome://extensions");
+    await settings.evaluate(
+      `chrome.developerPrivate.addHostPermission("${extensionId}", "https://github.com/*")`
+    );
+    await settings.close();
+  };
+
   return {
-    /** Gives Pogo access to GitHub from Chrome's own settings, so its prompt, which no test can click, does not show. */
-    allowGitHub: async () => {
-      const settings = await context.newPage();
-      await settings.goto("chrome://extensions");
-      await settings.evaluate(
-        `chrome.developerPrivate.addHostPermission("${extensionId}", "https://github.com/*")`
-      );
-      await settings.close();
-    },
+    allowGitHub,
     context,
     expectBadge: (text: string) =>
       expect
@@ -138,13 +133,32 @@ export const launchExtension = async ({
         windowsVirtualKeyCode: 80,
       });
     },
-    settingsUrl: `chrome-extension://${extensionId}/options.html`,
+    settingsUrl,
+    /** Shows a page at an address, as GitHub would. */
+    show: async (address: string, html: string) => {
+      await context.route(
+        ({ href }) => href === address.split("#", 1)[0],
+        (route) => route.fulfill({ body: html, contentType: "text/html" })
+      );
+      await tab.goto("about:blank");
+      await tab.goto(address);
+    },
+    /** Flips the switch in the settings, in a tab of its own. */
+    switchAccess: async (on: boolean) => {
+      if (on) {
+        await allowGitHub();
+      }
+      const settings = await context.newPage();
+      await settings.goto(settingsUrl);
+      await settings.getByRole("switch").click();
+      await expect(settings.getByRole("switch")).toBeChecked({ checked: on });
+      await settings.close();
+    },
     tab,
     welcome,
     /** Loads Pogo again, which Chrome treats as an update. */
     update: () =>
       browser.send("Extensions.loadUnpacked", { path: resolve(EXTENSION) }),
-    waitForPopup: () => attachPopup(browser),
     worker,
   };
 };

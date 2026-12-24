@@ -1,14 +1,15 @@
 ---
 name: verify
-description: Run the built extension in a real browser to prove a change works. Use when asked to verify, reproduce, or screenshot the popup, an action, the settings screen, or the keyboard shortcut.
+description: Run the built extension in a real browser to prove a change works. Use when asked to verify, reproduce, or screenshot the popup, an action, the box on the page, the settings screen, or the keyboard shortcut.
 ---
 
 # Verify Pogo
 
 `drive.ts` opens a page in Chromium with the built extension loaded, clicks
 Pogo in the toolbar, and prints what the popup says and which link an action
-opens. It can change the actions on the settings screen first. T3 Code never
-loads: that browser reaches only GitHub's hosts.
+opens. It can also ask about lines on the page, and change the actions on the
+settings screen first. T3 Code never loads: that browser reaches only GitHub's
+hosts.
 
 ## Set up
 
@@ -41,7 +42,9 @@ opened: https://app.t3.codes/new?pr=microsoft/playwright/1&prompt=Babysit%20this
 | Option                      | Does                                                               |
 | --------------------------- | ------------------------------------------------------------------ |
 | `--click <name>`            | clicks that button in the popup; without it the popup is only read |
-| `--ask <question>`          | types in the focused box and presses Enter, instead of `--click`   |
+| `--on`                      | turns on asking and the review count first                         |
+| `--ask <question>`          | turns them on, then asks in the box on the page, with no popup     |
+| `--done`                    | presses Done in the box after that                                 |
 | `--shortcut`                | presses Alt+P on the page instead of opening the popup             |
 | `--lines <lines>`           | drags over code first                                              |
 | `--numbers <lines>`         | clicks line numbers first                                          |
@@ -103,17 +106,20 @@ Cover each case the change touches:
 
 - **Pull request:** the popup lists the actions, and `pr` and `prompt` match.
   `Open thread` has no `prompt`.
-- **Selected lines:** `--lines` and `--numbers`, each with `?diff=unified` and
+- **Selected lines:** `--ask` with `--lines` and `--numbers`, each with `?diff=unified` and
   `?diff=split`, on the classic and the newer page. The message names the file,
   the lines and the link, and has no code in it.
-- **Text outside the diff:** with `--text`, the popup does not list
-  `Ask about these lines`.
+- **Text outside the diff:** with `--on --text`, `page.png` has no
+  `Ask agent` button.
+- **The switch:** the popup says `Ask about lines on the page.` and offers
+  `Turn on`. With `--on` it says `Select lines to ask about them`. Open tabs,
+  a redraw and an update are covered by `entrypoints/ask.content/ask.e2e.ts`.
 - **Any other page**, such as
   `https://github.com/microsoft/playwright/issues/30000`: the popup says
   `Nothing to do here` and `--shortcut` prints `opened: nothing`.
 - **Shortcut:** `--shortcut` opens the first action's link on a pull request.
-  Check this before you trust an `opened: nothing`. With lines selected it opens
-  the popup instead, so add `--ask`.
+  Check this before you trust an `opened: nothing`. With the switch on and lines
+  selected it opens the box instead, so add `--ask`.
 - **Settings:** the printed list matches the change, and the popup lists the
   actions in the same order. Restoring the defaults and restarting the browser
   are covered by `entrypoints/options/options.e2e.ts`.
@@ -129,8 +135,8 @@ that it fails there.
 ## Capture
 
 Every run overwrites `page.png`, and a popup run also overwrites
-`popup-light.png` and `popup-dark.png`. `--ask` adds `asked-light.png` and
-`asked-dark.png`, with the question typed. A settings run adds `settings-light.png`
+`popup-light.png` and `popup-dark.png`. `--ask` adds a light and a dark picture
+each of `selected`, `asked` and `opened`, and `--done` adds `done.png`. A settings run adds `settings-light.png`
 and `settings-dark.png`, and `add.png`, `edit.png`, `drag.png` and `remove.png`
 for the changes it makes. Give each run its own `--out` to keep
 both sides of a before and after. Look at each picture before you use it, and
@@ -158,6 +164,8 @@ attach it to the pull request; `.output` is ignored by git.
   `--screen-info` with a larger screen.
 - **`popup.html` opened as a tab proves nothing.** It becomes the current tab,
   so it never finds the pull request.
+- **Lines far away are not on the newer page.** On a large diff it draws only
+  what is near, so `--lines` finds nothing further down. Use a small one.
 - **`keyboard.press` never fires the shortcut.** The driver sends a raw key
   event with macOS's own code for P. Change both key codes when the shortcut
   changes. Other systems are untested.

@@ -11,24 +11,28 @@ import {
   EmptyHeader,
   EmptyTitle,
 } from "@/components/ui/empty";
+import { turnOn } from "@/lib/access";
 import type { Action } from "@/lib/actions";
-import { asksQuestion, buildMessage } from "@/lib/actions";
+import { buildMessage } from "@/lib/actions";
 import type { PullRequest } from "@/lib/page-context";
 import { REVIEW_REQUESTS } from "@/lib/page-context";
 import { refreshReviewCount } from "@/lib/review-count";
 import { sendToThread } from "@/lib/thread-bridge";
-import { QuestionBox } from "./question-box";
+import { useAccess } from "@/lib/use-access";
 
 export const App = ({
   actions,
   page,
+  savedOn,
   savedReviewCount,
 }: {
   actions: Action[];
   page: PullRequest | null;
+  savedOn: boolean;
   /** The number on the icon, or nothing. */
   savedReviewCount: string;
 }) => {
+  const on = useAccess(savedOn);
   const [reviewCount, setReviewCount] = useState(savedReviewCount);
   useEffect(() => {
     refreshReviewCount().then(setReviewCount);
@@ -50,32 +54,40 @@ export const App = ({
           <SettingsIcon />
         </Button>
       </header>
+      {page ? (
+        <p className="bg-muted text-muted-foreground flex min-h-9 items-center justify-between gap-2 rounded-lg px-3 py-1 text-xs">
+          {on
+            ? "Select lines to ask about them"
+            : "Ask about lines on the page."}
+          {on ? null : (
+            // Chrome's prompt can close the popup. The background script still hears the answer.
+            <Button
+              className="text-foreground px-0"
+              onClick={() => turnOn()}
+              size="xs"
+              variant="link"
+            >
+              Turn on
+            </Button>
+          )}
+        </p>
+      ) : null}
       {page && actions.length > 0 ? (
         <div className="flex flex-col gap-2">
-          {actions.map((action, index) =>
-            asksQuestion(action) ? (
-              <QuestionBox
-                action={action}
-                focused={action === actions.find(asksQuestion)}
-                key={action.label}
-                labelled={actions.filter(asksQuestion).length > 1}
-                page={page}
-              />
-            ) : (
-              <Button
-                className="h-auto min-h-9 py-1.5 wrap-anywhere whitespace-normal"
-                key={action.label}
-                onClick={async () => {
-                  await sendToThread(page, buildMessage(action, page));
-                  // Only a new tab closes the popup by itself.
-                  close();
-                }}
-                variant={index === 0 ? "default" : "outline"}
-              >
-                {action.label}
-              </Button>
-            )
-          )}
+          {actions.map((action, index) => (
+            <Button
+              className="h-auto min-h-9 py-1.5 wrap-anywhere whitespace-normal"
+              key={action.label}
+              onClick={async () => {
+                await sendToThread(page, buildMessage(action, page));
+                // Only a new tab closes the popup by itself.
+                close();
+              }}
+              variant={index === 0 ? "default" : "outline"}
+            >
+              {action.label}
+            </Button>
+          ))}
         </div>
       ) : (
         <Empty className="p-4">
