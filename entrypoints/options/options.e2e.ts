@@ -34,7 +34,6 @@ test("uses edited actions in the popup, also after a restart", async () => {
   await settings.getByLabel("Message").fill("Rebase {url} & fix conflicts");
   await settings.getByRole("button", { name: "Save" }).click();
   await expectOrder(settings, [
-    "Ask about these lines",
     "Open thread",
     "Rebase",
     "Catch up",
@@ -47,10 +46,12 @@ test("uses edited actions in the popup, also after a restart", async () => {
   await second.tab.goto("https://github.com/octo-org/hello-world/pull/123");
   const { evaluate: popup } = await second.openPopup();
   await expect
-    .poll(() => popup("document.querySelectorAll('button')[2]?.innerText"))
+    .poll(() =>
+      popup("document.querySelectorAll('main > div button')[1]?.innerText")
+    )
     .toBe("Rebase");
   const thread = second.context.waitForEvent("page");
-  await popup("document.querySelectorAll('button')[2].click()");
+  await popup("document.querySelectorAll('main > div button')[1].click()");
   await expect(await thread).toHaveURL(
     "https://app.t3.codes/new?pr=octo-org/hello-world/123&prompt=Rebase%20https%3A%2F%2Fgithub.com%2Focto-org%2Fhello-world%2Fpull%2F123%20%26%20fix%20conflicts"
   );
@@ -71,7 +72,6 @@ test("adds, moves, removes and restores actions", async () => {
   await tab.getByLabel("Message").fill("Rebase {url}");
   await tab.getByRole("button", { name: "Save" }).click();
   await expectOrder(tab, [
-    "Ask about these lines",
     "Open thread",
     "Babysit",
     "Catch up",
@@ -95,7 +95,6 @@ test("adds, moves, removes and restores actions", async () => {
   }).toPass();
   await tab.keyboard.press("Space");
   await expectOrder(tab, [
-    "Ask about these lines",
     "Open thread",
     "Babysit",
     "Catch up",
@@ -113,7 +112,6 @@ test("adds, moves, removes and restores actions", async () => {
       steps: 10,
     });
   const moved = [
-    "Ask about these lines",
     "Catch up",
     "Open thread",
     "Babysit",
@@ -138,7 +136,6 @@ test("adds, moves, removes and restores actions", async () => {
   await tab.getByRole("button", { name: "Restore defaults" }).click();
   await tab.getByRole("button", { exact: true, name: "Restore" }).click();
   await expectOrder(tab, [
-    "Ask about these lines",
     "Open thread",
     "Babysit",
     "Catch up",
@@ -179,7 +176,9 @@ test("opens the desktop app from the current tab", async () => {
   await tab.goto("https://github.com/octo-org/hello-world/pull/123");
   const { evaluate: popup } = await openPopup();
   await expect
-    .poll(() => popup("document.querySelectorAll('button')[1]?.innerText"))
+    .poll(() =>
+      popup("document.querySelectorAll('main > div button')[0]?.innerText")
+    )
     .toBe("Open thread");
   // The link would start the real app, so this records the call instead.
   const record = `[globalThis.browser, chrome].filter(Boolean).every(({ tabs }) =>
@@ -198,7 +197,7 @@ test("opens the desktop app from the current tab", async () => {
     await worker.evaluate("chrome.storage.local.remove('call')");
   };
   expect(await popup(record)).toBe(true);
-  await popup("document.querySelectorAll('button')[3].click()");
+  await popup("document.querySelectorAll('main > div button')[2].click()");
   await expectCall(
     "t3code://new?pr=octo-org/hello-world/123&prompt=Catch%20me%20up%20on%20this%20pull%20request%3A%20https%3A%2F%2Fgithub.com%2Focto-org%2Fhello-world%2Fpull%2F123"
   );
@@ -211,7 +210,7 @@ test("opens the desktop app from the current tab", async () => {
   await context.close();
 });
 
-test("shows and hides the review count", async () => {
+test("turns the review count on and off", async () => {
   const github = await startGitHub();
   const {
     allowGitHub,
@@ -225,7 +224,9 @@ test("shows and hides the review count", async () => {
   } = await launchExtension({ githubPort: github.port });
   await context.addCookies([SESSION]);
   await tab.goto(settingsUrl);
-  const toggle = tab.getByRole("switch", { name: "Show review count" });
+  const toggle = tab.getByRole("switch", {
+    name: "Ask agent and review count",
+  });
   const hasAccess = () =>
     worker.evaluate(
       `chrome.permissions.contains({ origins: ["https://github.com/*"] })`

@@ -91,11 +91,8 @@ export const ActionForm = ({
             name="message"
           />
           <FieldDescription id="message-help">
-            {"{url}"} becomes the pull request’s address. {"{file}"},{" "}
-            {"{lines}"} and {"{link}"} name the lines you selected, so the
-            action shows only when you select some. {"{question}"} becomes what
-            you type in the popup. Leave the message empty to just open the
-            thread.
+            {"{url}"} becomes the pull request’s address. Leave the message
+            empty to just open the thread.
           </FieldDescription>
         </Field>
       </FieldGroup>

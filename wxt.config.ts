@@ -8,14 +8,13 @@ export default defineConfig({
   manifest: {
     commands: {
       "run-first-action": {
-        description: "Run the first action",
+        description: "Ask about the selected lines, or run the first action",
         suggested_key: { default: "Alt+P" },
       },
     },
-    // The shortcut opens the popup, which Chrome allows from this version.
     minimum_chrome_version: "127",
     name: "Pogo: Ask Your Agent About GitHub Pull Requests",
-    // Chrome asks for these when the user turns on the review count, never at install.
+    // Chrome asks for these when the user turns on asking and the review count, never at install.
     optional_host_permissions: [GITHUB],
     optional_permissions: ["alarms"],
     permissions: ["activeTab", "scripting", "storage"],

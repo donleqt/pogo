@@ -17,11 +17,11 @@ Jump from the pull request you're looking at to the agent thread that owns it.
 
 </div>
 
-![Pogo asking about selected lines in a pull request](https://github.com/user-attachments/assets/890394ae-83ed-49ff-8b42-933372f881af)
+![Asking about selected lines in a pull request with Pogo](https://github.com/user-attachments/assets/b10e4811-e796-45fe-8851-6f3394256f60)
 
 ## Demo
 
-https://github.com/user-attachments/assets/a15ca8f4-481b-4847-92db-4ec4de0d7808
+https://github.com/user-attachments/assets/b5dd640a-376c-4ba6-a3de-523ff5dee38e
 
 ## Install
 
@@ -38,38 +38,42 @@ To run a release by hand instead:
 
 ## Actions
 
-- **Ask about these lines**: drafts your question with the file, the lines and a link. Drag over code in the diff or click line numbers first, then type the question in the popup.
+- **Ask agent**, on the page: drafts your question with the file, the lines and a link. Drag over code in the diff or click a line number, then click the **Ask agent** button that appears there. Turn it on in the popup or the settings.
 - **Open thread**: opens the thread without a message.
 - **Babysit**: asks the thread to look after the pull request until it is ready to merge.
 - **Catch up**: asks for a summary of where the pull request stands.
 - **Handle my comments**: asks the thread to deal with the open review comments.
 - **Improve evidence**: asks for better proof that the change works.
 
-Add, edit, reorder or remove actions in the settings, behind the gear in the popup. An update never changes a list you edited. To get a new or changed action, edit the list yourself or restore the defaults.
+Add, edit, reorder or remove actions in the settings, behind the gear in the popup. An update never changes a list you edited, with one exception: actions that use `{question}`, `{file}`, `{lines}` or `{link}` are removed, because you now ask about lines on the page. To get a new or changed action, edit the list yourself or restore the defaults.
 
 **Open in**, also in the settings, picks T3 Code in the browser or the desktop app.
 
 **Review requests** in the popup opens GitHub's list of pull requests waiting for your review.
 
-**Show review count**, in the settings, puts the number of pull requests that ask you personally for a review on the Pogo icon and in the popup. It is off until you turn it on. It needs you to be signed in to GitHub in the same browser.
+**Ask agent and review count**, in the settings, is one switch for both. The count is the number of pull requests that ask you personally for a review, on the Pogo icon and in the popup. It needs you to be signed in to GitHub in the same browser. The switch is off until you turn it on.
 
-Press <kbd>Alt</kbd>+<kbd>P</kbd> to run the first action in the popup, or to type its question. Until you change the list, that is **Open thread**, or **Ask about these lines** when you have lines selected. Change the shortcut at `chrome://extensions/shortcuts`.
+Press <kbd>Alt</kbd>+<kbd>P</kbd> with lines selected to ask about them. Otherwise it runs the first action in the popup, which is **Open thread** until you change the list. Change the shortcut at `chrome://extensions/shortcuts`.
 
 ## Privacy
 
-Pogo reads the address of the tab you are on and, on a pull request, which
-lines are selected in the diff. It reads them only when you open it or press
-its shortcut. Choosing an action opens a link that contains the pull request
+Pogo reads the address of the tab you are on when you open it or press its
+shortcut. Choosing an action opens a link that contains the pull request
 address and the drafted message, if the action has one. The link goes to T3
-Code's website or, if you choose the desktop app, straight to the app. The
-message can name the file and the lines you selected and has the question you
-type, never the code.
+Code's website or, if you choose the desktop app, straight to the app.
 
-If you turn on **Show review count**, Pogo asks GitHub every few minutes, and
-when you open it, how many pull requests wait for your review, using the login
-your browser already has. Chrome's prompt says "read and change"; Pogo only
-reads. The number stays in your browser. Turning the switch off removes the
-access.
+If you turn on **Ask agent and review count**, Chrome's prompt says "read and
+change" for GitHub. Pogo then does two things there:
+
+- Its script loads on GitHub pages and does nothing outside pull requests. On a
+  pull request it reads which lines you select and draws its own button and
+  box. The drafted message names the file and the lines, links to them and has
+  the question you type, never the code. Pogo never posts to GitHub.
+- It asks GitHub every few minutes, and when you open Pogo, how many pull
+  requests wait for your review, using the login your browser already has. The
+  number stays in your browser.
+
+Turning the switch off removes the access, and the script stops in every tab.
 
 Pogo sends nothing else anywhere.
 

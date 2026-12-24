@@ -1,0 +1,539 @@
+import type { Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import {
+  CLASSIC_SPLIT,
+  CLASSIC_UNIFIED,
+  NEWER_SPLIT,
+  NEWER_UNIFIED,
+} from "../../test/diff-page";
+import { launchExtension } from "../../test/extension";
+
+const FILES = "https://github.com/octo-org/hello-world/pull/123/files?w=1";
+const LINK = "https://app.t3.codes/new?pr=octo-org/hello-world/123";
+
+/** Starts the browser with the switch on. */
+const launch = async () => {
+  const extension = await launchExtension();
+  await extension.switchAccess(true);
+  const { context, tab } = extension;
+  return {
+    ...extension,
+    askButton: tab.getByRole("button", { name: "Ask agent" }),
+    field: tab.getByRole("textbox", { name: "Ask about" }),
+    /** Runs `send`, which acts on the page, and returns the message it drafts. */
+    getDraft: async (send: () => Promise<unknown>) => {
+      const opened = context.waitForEvent("page");
+      await send();
+      const thread = await opened;
+      await expect(thread).toHaveURL((url) => url.href.startsWith(LINK));
+      const message = new URL(thread.url()).searchParams.get("prompt");
+      await thread.close();
+      return message;
+    },
+  };
+};
+
+const drag = async (tab: Page, from: string, to: string) => {
+  // Dragging text that is already selected would move it.
+  await tab.getByText("Description").click();
+  await tab.getByText(from, { exact: true }).hover();
+  await tab.mouse.down();
+  await tab.getByText(to, { exact: true }).hover();
+  await expect(tab.getByRole("button", { name: "Ask agent" })).toHaveCount(0);
+  await tab.mouse.up();
+};
+
+test("asks about dragged lines and keeps the draft until it is done", async () => {
+  const { askButton, context, field, getDraft, show, tab } = await launch();
+  await show(FILES, CLASSIC_SPLIT);
+  await tab.getByText("Description").click({ clickCount: 3 });
+  await expect(askButton).toHaveCount(0);
+
+  await drag(tab, "new 12", "new 13");
+  await expect(askButton).toBeVisible();
+  await expect(tab.locator("body")).toBeFocused();
+  await askButton.click();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveAttribute("placeholder", "Ask about lines 12-13");
+  expect(
+    await tab.evaluate(() =>
+      [...(CSS.highlights.get("pogo-lines") ?? [])].map(String)
+    )
+  ).toEqual(["new 12", "new 13"]);
+  const draft = tab.getByRole("button", { name: "Draft in T3 Code" });
+  await expect(draft).toBeDisabled();
+
+  await tab.evaluate(() => {
+    for (const target of [window, document]) {
+      for (const type of ["keydown", "keypress", "keyup"]) {
+        target.addEventListener(
+          type,
+          () => {
+            document.body.dataset.heard = `${document.body.dataset.heard ?? ""} ${type}`;
+          },
+          { capture: true }
+        );
+      }
+    }
+  });
+  await tab.keyboard.type("Why {url}?");
+  await tab.keyboard.press("Enter");
+  await tab.keyboard.type("s/t");
+  await expect(tab.locator("body")).not.toHaveAttribute("data-heard");
+  await tab.keyboard.press("Escape");
+  await expect(field).toHaveCount(0);
+  // The box is gone by the time the key comes up again.
+  await expect(tab.locator("body")).toHaveAttribute(
+    "data-heard",
+    " keyup keyup"
+  );
+  await askButton.click();
+  await expect(field).toHaveValue("Why {url}?\ns/t");
+
+  const message = `About src/first.ts, lines 12-13: ${FILES}#diff-0aR12-R13\n\nWhy {url}?\ns/t`;
+  expect(await getDraft(() => tab.keyboard.press("ControlOrMeta+Enter"))).toBe(
+    message
+  );
+  await expect(tab.getByRole("status")).toHaveText("Opened in T3 Code");
+  await tab.getByRole("button", { name: "Done" }).click();
+  await expect(tab.getByRole("status")).toHaveCount(0);
+  await expect(askButton).toHaveCount(0);
+  await drag(tab, "old 1", "old 2");
+  await askButton.click();
+  await expect(field).toHaveValue("");
+  await field.fill("Why?");
+  expect(await getDraft(() => draft.click())).toBe(
+    `About src/first.ts, old lines 1-2: ${FILES}#diff-0aL1-L2\n\nWhy?`
+  );
+  await context.close();
+});
+
+test("drafts a question once, and again only after an edit", async () => {
+  const {
+    askButton,
+    context,
+    field,
+    getDraft,
+    pressShortcut,
+    show,
+    tab,
+    worker,
+  } = await launch();
+  const threads: Page[] = [];
+  context.on("page", (page) => threads.push(page));
+  await show(`${FILES}#diff-0bR4`, NEWER_UNIFIED);
+  await askButton.click();
+  await field.fill("Why?");
+  const about = `About src/after.ts, line 4: ${FILES}#diff-0bR4\n\n`;
+  const draft = tab.getByRole("button", { name: "Draft in T3 Code" });
+  const status = tab.getByRole("status");
+
+  // Chrome opens no tab while the user drags one, for example.
+  await worker.evaluate(`
+    self.create = chrome.tabs.create;
+    chrome.tabs.create = async () => {
+      chrome.tabs.create = self.create;
+      throw new Error("Tabs cannot be edited right now");
+    };
+  `);
+  await draft.click();
+  await expect
+    .poll(() => worker.evaluate("chrome.tabs.create === self.create"))
+    .toBe(true);
+  await expect(status).toHaveCount(0);
+
+  expect(await getDraft(() => draft.dblclick())).toBe(`${about}Why?`);
+  await tab.bringToFront();
+  await expect(status).toHaveText("Opened in T3 Code");
+  await expect(draft).toHaveCount(0);
+  await pressShortcut();
+  // Long enough for the shortcut to have opened the field.
+  await expect(field.waitFor({ timeout: 500 })).rejects.toThrow("Timeout");
+  await expect(status).toHaveText("Opened in T3 Code");
+  expect(
+    await getDraft(() =>
+      tab.getByRole("button", { name: "Open thread" }).click()
+    )
+  ).toBeNull();
+  await expect(status).toHaveText("Opened in T3 Code");
+  expect(threads).toHaveLength(2);
+
+  // Closed and opened again, it has the text, ready to draft.
+  await tab.keyboard.press("Escape");
+  await expect(status).toHaveCount(0);
+  await askButton.click();
+  await expect(field).toHaveValue("Why?");
+  expect(await getDraft(() => draft.click())).toBe(`${about}Why?`);
+
+  await expect(status).toHaveText("Opened in T3 Code");
+  await tab.bringToFront();
+  await tab.keyboard.press("Tab");
+  const edit = tab.getByRole("button", { name: "Edit question" });
+  await expect(edit).toBeFocused();
+  await tab.keyboard.press("Enter");
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("Why?");
+  await expect(draft).toBeEnabled();
+  expect(threads).toHaveLength(3);
+  await tab.keyboard.type(" And how?");
+  expect(await getDraft(() => draft.click())).toBe(`${about}Why? And how?`);
+  await edit.click();
+  await expect(field).toHaveValue("Why? And how?");
+  expect(threads).toHaveLength(4);
+  await context.close();
+});
+
+test("cancels a question, also while editing a drafted one", async () => {
+  const { askButton, context, field, getDraft, show, tab } = await launch();
+  const cancel = tab.getByRole("button", { name: "Cancel" });
+  const expectCleared = async () => {
+    await expect(cancel).toHaveCount(0);
+    await expect(askButton).toHaveCount(0);
+    expect(await tab.evaluate(() => CSS.highlights.has("pogo-lines"))).toBe(
+      false
+    );
+    expect(new URL(tab.url()).hash).toBe("");
+  };
+  await show(FILES, CLASSIC_SPLIT);
+  await drag(tab, "new 12", "new 13");
+  await askButton.click();
+  await field.fill("Why?");
+  await tab.keyboard.press("Escape");
+  await askButton.click();
+  await expect(field).toHaveValue("Why?");
+  await cancel.click();
+  await expectCleared();
+  await drag(tab, "new 12", "new 13");
+  await askButton.click();
+  await expect(field).toHaveValue("");
+
+  await show(`${FILES}#diff-0bR4`, NEWER_UNIFIED);
+  await askButton.click();
+  await field.fill("Why?");
+  await getDraft(() => tab.keyboard.press("ControlOrMeta+Enter"));
+  await tab.bringToFront();
+  await expect(cancel).toHaveCount(0);
+  await tab.getByRole("button", { name: "Edit question" }).click();
+  await tab.keyboard.press("Tab");
+  await expect(cancel).toBeFocused();
+  await tab.keyboard.press("Enter");
+  await expectCleared();
+  expect(context.pages()).toHaveLength(1);
+  await context.close();
+});
+
+test("puts the button where the pointer let go", async () => {
+  const { askButton, context, field, show, tab } = await launch();
+  const wide =
+    "<style>table { border-collapse: collapse; width: 100% } .blob-code, [data-line-anchor] { height: 20px }</style>";
+  await tab.setViewportSize({ height: 400, width: 1920 });
+  const middle = async (text: string, left: number) => {
+    const box = await tab.getByText(text, { exact: true }).boundingBox();
+    return {
+      x: (box?.x ?? 0) + left,
+      y: (box?.y ?? 0) + (box?.height ?? 0) / 2,
+    };
+  };
+  /** Says where the button is, seen from a point, and that nothing covers it. */
+  const look = async (from: { x: number; y: number }) => {
+    await expect(askButton).toBeInViewport({ ratio: 1 });
+    // Playwright presses it only where nothing covers it.
+    await askButton.click({ trial: true });
+    const box = await askButton.boundingBox();
+    if (!box) {
+      throw new Error("There is no button");
+    }
+    return {
+      across: Math.round(
+        Math.max(box.x - from.x, from.x - box.x - box.width, 0)
+      ),
+      down: Math.round(
+        box.y > from.y
+          ? box.y - from.y
+          : Math.min(box.y + box.height - from.y, 0)
+      ),
+    };
+  };
+  const release = async (from: string, to: string, left: number) => {
+    await tab.getByText("Description").click();
+    // It may cover the line this drag starts on.
+    await expect(askButton).toHaveCount(0);
+    const start = await middle(from, 20);
+    const end = await middle(to, left);
+    await tab.mouse.move(start.x, start.y);
+    await tab.mouse.down();
+    await tab.mouse.move(end.x, end.y, { steps: 5 });
+    await tab.mouse.up();
+    return end;
+  };
+
+  for (const html of [CLASSIC_SPLIT, NEWER_UNIFIED]) {
+    const [first, middleLine, last] =
+      html === CLASSIC_SPLIT
+        ? ["new 11", "new 12", "new 13"]
+        : ["removed", "added", "kept"];
+    // biome-ignore lint/performance/noAwaitInLoops: one tab, one page at a time
+    await show(FILES, `${wide}${html}`);
+    expect(await look(await release(first, middleLine, 25))).toEqual({
+      across: 0,
+      down: 8,
+    });
+    // Up, at the first line. It is still there after the box was open.
+    const up = await release(last, middleLine, 2);
+    expect(await look(up)).toEqual({ across: 0, down: -8 });
+    await askButton.click();
+    await expect(field).toBeVisible();
+    await tab.keyboard.press("Escape");
+    expect(await look(up)).toEqual({ across: 0, down: -8 });
+    // Under the last line the file ends, so it goes beside the pointer.
+    expect(await look(await release(first, last, 25))).toEqual({
+      across: 8,
+      down: 0,
+    });
+  }
+
+  await show(FILES, `${wide}${CLASSIC_SPLIT}`);
+  const line = await middle("new 12", 10);
+  await tab.mouse.click(line.x, line.y, { clickCount: 3, delay: 20 });
+  expect((await look(line)).down).toBeGreaterThanOrEqual(8);
+  await expect(field).toHaveCount(0);
+
+  // Without a pointer it is at the start of the code.
+  await show(`${FILES}#diff-0bR4`, `${wide}${NEWER_UNIFIED}`);
+  const code = await tab.locator("[data-line-anchor$=R4]").boundingBox();
+  const button = await askButton.boundingBox();
+  expect(button?.x).toBeCloseTo(code?.x ?? 0, 0);
+  expect(button?.y).toBeCloseTo((code?.y ?? 0) + (code?.height ?? 0), 0);
+
+  // Picked upward by the numbers, it is above the number clicked last, also once GitHub draws the lines again.
+  await tab.locator("td:has(+ [data-line-anchor$=R4])").click();
+  await tab.evaluate(() => history.replaceState(null, "", "#diff-0bR4-R5"));
+  const expectAbove = () =>
+    expect
+      .poll(async () => {
+        const above = await askButton.boundingBox();
+        return above && [above.x, above.y + above.height];
+      })
+      .toEqual([code?.x, code?.y]);
+  await expectAbove();
+  await tab.evaluate(() => {
+    const rows = document.querySelector("tbody");
+    rows?.replaceChildren(
+      ...[...rows.children]
+        .filter((row) => !row.querySelector("pogo-ask"))
+        .map((row) => row.cloneNode(true))
+    );
+  });
+  await expectAbove();
+  await context.close();
+});
+
+test("shows the shortcut that is set", async () => {
+  const { askButton, clearShortcut, context, show, tab, worker } =
+    await launch();
+  await show(`${FILES}#diff-0bR4`, NEWER_UNIFIED);
+  await expect(askButton).toHaveText(
+    `Ask agent${await worker.evaluate(
+      "chrome.commands.getAll().then((all) => all.find(({ name }) => name === 'run-first-action').shortcut)"
+    )}`
+  );
+  await expect(askButton.locator("kbd")).toContainText("P");
+  await clearShortcut();
+  await tab.reload();
+  await expect(askButton).toHaveText("Ask agent");
+  await context.close();
+});
+
+test("asks on every kind of files page", async () => {
+  const { askButton, context, field, getDraft, show, tab } = await launch();
+  for (const [html, from, to, about] of [
+    [
+      CLASSIC_UNIFIED,
+      "removed",
+      "added",
+      "src/first.ts, old line 4 to new line 4: #diff-0aL4-R4",
+    ],
+    [
+      NEWER_UNIFIED,
+      "removed",
+      "added",
+      "src/after.ts, old line 4 to new line 4: #diff-0bL4-R4",
+    ],
+    [NEWER_SPLIT, "added", "new", "src/after.ts, lines 4-5: #diff-0bR4-R5"],
+  ] as const) {
+    // biome-ignore lint/performance/noAwaitInLoops: one tab, one page at a time
+    await show(FILES, html);
+    await drag(tab, from, to);
+    await askButton.click();
+    await field.fill("Why?");
+    expect(
+      await getDraft(() => tab.keyboard.press("ControlOrMeta+Enter"))
+    ).toBe(`About ${about.replace("#", `${FILES}#`)}\n\nWhy?`);
+  }
+  await context.close();
+});
+
+test("keeps the question while GitHub redraws, and lets other lines take over", async () => {
+  const { askButton, context, field, show, tab } = await launch();
+  await show(
+    `${FILES}#diff-0bR4-R5`,
+    `<style>@media (prefers-color-scheme: dark) { html { color-scheme: dark } }</style>${NEWER_UNIFIED}`
+  );
+  await askButton.click();
+  await expect(tab.locator("pogo-ask .dark")).toHaveCount(0);
+  await tab.emulateMedia({ colorScheme: "dark" });
+  await expect(tab.locator("pogo-ask .dark")).toBeVisible();
+  await tab.keyboard.type("Why ");
+  await tab.evaluate(() => {
+    const rows = document.querySelector("table tbody");
+    const html = [...(rows?.children ?? [])]
+      .filter((row) => !row.querySelector("pogo-ask"))
+      .map((row) => row.outerHTML)
+      .join("");
+    rows?.replaceChildren();
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => rows?.insertAdjacentHTML("beforeend", html))
+    );
+  });
+  await expect(field).toBeFocused();
+  await tab.keyboard.type("two?");
+  await expect(field).toHaveValue("Why two?");
+  await expect(field).toHaveAttribute("placeholder", "Ask about lines 4-5");
+
+  // Tab leaves the box, and a redraw does not pull the focus back.
+  await tab.getByText("Description").evaluate((text) => {
+    text.tabIndex = 0;
+    text.focus();
+    text.append(" ");
+  });
+  await expect(tab.getByText("Description")).toBeFocused();
+
+  await tab.getByText("Description").click();
+  await expect(field).toBeVisible();
+  await drag(tab, "removed", "removed");
+  await tab.getByText("removed").click({ clickCount: 3 });
+  await askButton.click();
+  await expect(field).toHaveAttribute("placeholder", "Ask about old line 4");
+  await expect(field).toHaveValue("Why two?");
+
+  // Dragged lines that GitHub draws again are not selected any more.
+  await tab.keyboard.press("Escape");
+  await expect(askButton).toBeVisible();
+  await tab.evaluate(() => history.replaceState(null, "", location.pathname));
+  await tab.getByText("Description").click();
+  await expect(askButton).toHaveCount(0);
+  await tab.getByText("removed").click({ clickCount: 3 });
+  await expect(askButton).toBeVisible();
+  await tab.evaluate(() => {
+    for (const row of document.querySelectorAll("tr:not(:has(pogo-ask))")) {
+      row.replaceWith(row.cloneNode(true));
+    }
+  });
+  await expect(askButton).toHaveCount(0);
+  await tab.getByText("removed").click({ clickCount: 3 });
+  await askButton.click();
+  await expect(field).toHaveValue("Why two?");
+
+  // A question that just fits one line is too long for a range.
+  const draft = tab.getByRole("button", { name: "Draft in T3 Code" });
+  await field.fill("y".repeat(Number(await field.getAttribute("maxlength"))));
+  await expect(draft).toBeEnabled();
+  await tab.getByText("removed").click({ position: { x: 1, y: 5 } });
+  await tab.getByText("added").click({ modifiers: ["Shift"] });
+  await askButton.click();
+  await expect(field).toHaveAttribute(
+    "placeholder",
+    "Ask about old line 4 to new line 4"
+  );
+  await expect(draft).toBeDisabled();
+  await context.close();
+});
+
+test("follows GitHub between pages without a reload", async () => {
+  const { askButton, context, show, tab } = await launch();
+  const go = (address: string) =>
+    tab.evaluate((next) => history.pushState(null, "", next), address);
+  await show("https://github.com/octo-org/hello-world/issues", NEWER_UNIFIED);
+  await tab.getByText("kept").click({ clickCount: 3 });
+  await go("/octo-org/hello-world/issues#diff-0bR5");
+  await expect(askButton).toHaveCount(0);
+
+  await go("/octo-org/hello-world/pull/123/files#diff-0bR5");
+  await expect(askButton).toBeVisible();
+  await go("/octo-org/hello-world/pulls");
+  await expect(askButton).toHaveCount(0);
+  await context.close();
+});
+
+test("opens the box from the shortcut when lines are selected", async () => {
+  const { context, field, getDraft, pressShortcut, show, tab } = await launch();
+  await show(`${FILES}#diff-0bR4-R5`, NEWER_UNIFIED);
+  await expect(tab.getByRole("button", { name: "Ask agent" })).toBeVisible();
+  await pressShortcut();
+  await expect(field).toBeFocused();
+  expect(context.pages()).toHaveLength(1);
+
+  await show(FILES, NEWER_UNIFIED);
+  expect(await getDraft(pressShortcut)).toBeNull();
+  await context.close();
+});
+
+test("comes and goes with the switch in open tabs, and survives an update", async () => {
+  const { context, show, switchAccess, tab, update } = await launchExtension();
+  const askButton = tab.getByRole("button", { name: "Ask agent" });
+  await show(`${FILES}#diff-0bR4`, NEWER_UNIFIED);
+  await expect(tab.getByText("added")).toBeVisible();
+  await expect(askButton).toHaveCount(0);
+
+  await switchAccess(true);
+  await expect(askButton).toHaveCount(1);
+  await switchAccess(false);
+  await expect(askButton).toHaveCount(0);
+  await expect(tab.locator("tr")).toHaveCount(3);
+  await tab.reload();
+  await expect(tab.getByText("added")).toBeVisible();
+  await expect(askButton).toHaveCount(0);
+
+  await switchAccess(true);
+  await expect(askButton).toHaveCount(1);
+  await tab
+    .locator("pogo-ask")
+    .evaluate((old) => old.setAttribute("data-old", ""));
+  await update();
+  await expect(tab.locator("pogo-ask:not([data-old])")).toHaveCount(1);
+  await expect(tab.locator("pogo-ask")).toHaveCount(1);
+  await tab.reload();
+  await expect(askButton).toHaveCount(1);
+  await context.close();
+});
+
+test("stops on a page the user goes back to", async () => {
+  const { askButton, context, show, switchAccess, tab } = await launch();
+  await show(`${FILES}#diff-0bR4`, NEWER_UNIFIED);
+  await expect(askButton).toHaveCount(1);
+  await tab.evaluate(() => {
+    document.body.dataset.kept = "";
+  });
+  await tab.goto("https://example.com/");
+  await switchAccess(false);
+  await tab.goBack({ waitUntil: "commit" });
+  await expect(tab.locator("body")).toHaveAttribute("data-kept");
+  await expect(askButton).toHaveCount(0);
+  await context.close();
+});
+
+test("scrolls the whole box into view", async () => {
+  const { askButton, context, show, tab } = await launch();
+  await show(
+    `${FILES}#diff-0bR5`,
+    `<div style="height: 200vh"></div>${NEWER_UNIFIED}<div style="height: 200vh"></div>`
+  );
+  await tab
+    .getByText("kept")
+    .evaluate((line) => line.scrollIntoView({ block: "end" }));
+  await askButton.click();
+  await expect(
+    tab.getByRole("button", { name: "Draft in T3 Code" })
+  ).toBeInViewport({ ratio: 1 });
+  await context.close();
+});

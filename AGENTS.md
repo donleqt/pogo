@@ -7,18 +7,22 @@ A Chrome extension that opens the agent thread that owns the pull request in the
 `page context -> actions -> thread bridge`
 
 - `lib/page-context.ts` turns the current tab into typed facts. Only this file knows GitHub.
-- `lib/actions.ts` holds the actions, read from stored settings. Add an action by adding one entry to the list. One with `{question}` in its message shows as a text box.
+- `lib/actions.ts` holds the actions, read from stored settings. Add an action by adding one entry to the list.
 - `lib/thread-bridge.ts` sends a message to a pull request's thread. Only this file knows T3 Code.
 
 The popup and the keyboard shortcut join the three. The settings screen (`entrypoints/options`) edits the stored actions and where threads open.
 
-`lib/review-count.ts` puts the number of waiting reviews on the icon. `lib/page-context.ts` reads it from GitHub. The settings screen and the page after the first install (`entrypoints/welcome`) turn it on. Add no other layers.
+`entrypoints/ask.content` draws the "Ask agent" button at the selected lines on GitHub, and its box under them, inside a shadow root. `lib/page-context.ts` reads the lines and finds their place on the page, and `spot.ts` puts the button next to the pointer. The background script passes the question to the thread bridge. `lib/ask.ts` adds the script to GitHub's pages and takes it away. The script names no `matches` of its own, because WXT turns them into access at install.
+
+`lib/review-count.ts` puts the number of waiting reviews on the icon. `lib/page-context.ts` reads it from GitHub.
+
+One switch, `lib/access.ts`, turns on both asking and the count. It is Chrome's own permission, with no stored setting next to it. The settings screen, the popup and the page after the first install (`entrypoints/welcome`) show it. Add no other layers.
 
 ## Rules
 
-- Ask for `activeTab`, `scripting` and `storage` at install, and nothing else. The only optional access is the review count's: `alarms` and `https://github.com/*`, requested when the user turns it on and removed when they turn it off. The privacy section in the README must stay true.
+- Ask for `activeTab`, `scripting` and `storage` at install, and nothing else. The only optional access is the switch's: `alarms` and `https://github.com/*`, requested when the user turns it on and removed when they turn it off. After a change to the on-page script, check that the built manifest has no `host_permissions` and no `content_scripts`. The privacy section in the README must stay true.
 - Only read GitHub, never write to it. When its answer is not clearly a count for a signed-in user, show no number.
-- Use `scripting` only to read which lines are selected on the open pull request, and only when the user opens Pogo or presses its shortcut. Never put the selected code in a message or a link.
+- When the switch is on, Pogo may run on GitHub pages, read which lines are selected on a pull request, and draw its own button and box there. Use `scripting` only for that. Pogo never posts to GitHub, and the selected code never goes in a message, a link, storage or a log.
 - Pogo never calls an AI model.
 - UI text shows only what the user acts on: no protocols, endpoints or ids.
 - Build UI from `components`, which shadcn generates. Add one with `pnpm dlx shadcn@latest add <name>` and leave the files as they come.

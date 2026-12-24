@@ -5,23 +5,12 @@ export interface Action {
   appliesTo: PullRequest["kind"];
   /** Names the action. No two actions in a list share one. */
   label: string;
-  /**
-   * `{url}` becomes the address of the page. `{file}`, `{lines}` and `{link}`
-   * become the lines selected in the diff. An action that uses one of those
-   * three shows only when lines are selected. `{question}` becomes what the user
-   * types in the popup. An empty message opens the thread and drafts nothing.
-   */
+  /** `{url}` becomes the address of the page. An empty message opens the thread and drafts nothing. */
   message: string;
 }
 
-const PLACEHOLDER = /\{(?<name>url|file|lines|link|question)\}/gu;
-const SELECTION_PLACEHOLDER = /\{(?:file|lines|link)\}/u;
-
-export const asksQuestion = ({ message }: Action) =>
-  message.includes("{question}");
-
-export const namesSelection = ({ message }: Action) =>
-  SELECTION_PLACEHOLDER.test(message);
+/** What a message could use before questions were asked on the page. */
+const OLD_PLACEHOLDER = /\{(?:file|lines|link|question)\}/u;
 
 /**
  * The defaults show until the user saves a change. From then on the list is
@@ -31,11 +20,6 @@ export const namesSelection = ({ message }: Action) =>
  */
 export const storedActions = storage.defineItem<Action[]>("local:actions", {
   fallback: [
-    {
-      appliesTo: "pull-request",
-      label: "Ask about these lines",
-      message: "About {file}, {lines}: {link}\n\n{question}",
-    },
     { appliesTo: "pull-request", label: "Open thread", message: "" },
     {
       appliesTo: "pull-request",
@@ -59,22 +43,17 @@ export const storedActions = storage.defineItem<Action[]>("local:actions", {
         "Improve the evidence on this pull request so a reviewer can see the change working: {url}",
     },
   ],
+  migrations: {
+    2: (actions: Action[]) =>
+      actions.filter(({ message }) => !OLD_PLACEHOLDER.test(message)),
+  },
+  version: 2,
 });
 
 export const getActions = async (page: PullRequest | null) =>
   (await storedActions.getValue()).filter(
-    (action) =>
-      action.appliesTo === page?.kind &&
-      (page.selection || !namesSelection(action))
+    ({ appliesTo }) => appliesTo === page?.kind
   );
 
-export const buildMessage = (
-  action: Action,
-  page: PullRequest,
-  question = ""
-) =>
-  action.message.replace(
-    PLACEHOLDER,
-    (placeholder, name: "file" | "lines" | "link" | "question" | "url") =>
-      ({ ...page.selection, question, url: page.url })[name] ?? placeholder
-  );
+export const buildMessage = ({ message }: Action, { url }: PullRequest) =>
+  message.replaceAll("{url}", () => url);

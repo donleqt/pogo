@@ -11,24 +11,28 @@ import {
   EmptyHeader,
   EmptyTitle,
 } from "@/components/ui/empty";
+import { turnOn } from "@/lib/access";
 import type { Action } from "@/lib/actions";
-import { asksQuestion, buildMessage } from "@/lib/actions";
+import { buildMessage } from "@/lib/actions";
 import type { PullRequest } from "@/lib/page-context";
 import { REVIEW_REQUESTS } from "@/lib/page-context";
 import { refreshReviewCount } from "@/lib/review-count";
 import { sendToThread } from "@/lib/thread-bridge";
-import { QuestionBox } from "./question-box";
+import { useAccess } from "@/lib/use-access";
 
 export const App = ({
   actions,
   page,
+  savedOn,
   savedReviewCount,
 }: {
   actions: Action[];
   page: PullRequest | null;
+  savedOn: boolean;
   /** The number on the icon, or nothing. */
   savedReviewCount: string;
 }) => {
+  const on = useAccess(savedOn);
   const [reviewCount, setReviewCount] = useState(savedReviewCount);
   useEffect(() => {
     refreshReviewCount().then(setReviewCount);
@@ -52,30 +56,20 @@ export const App = ({
       </header>
       {page && actions.length > 0 ? (
         <div className="flex flex-col gap-2">
-          {actions.map((action, index) =>
-            asksQuestion(action) ? (
-              <QuestionBox
-                action={action}
-                focused={action === actions.find(asksQuestion)}
-                key={action.label}
-                labelled={actions.filter(asksQuestion).length > 1}
-                page={page}
-              />
-            ) : (
-              <Button
-                className="h-auto min-h-9 py-1.5 wrap-anywhere whitespace-normal"
-                key={action.label}
-                onClick={async () => {
-                  await sendToThread(page, buildMessage(action, page));
-                  // Only a new tab closes the popup by itself.
-                  close();
-                }}
-                variant={index === 0 ? "default" : "outline"}
-              >
-                {action.label}
-              </Button>
-            )
-          )}
+          {actions.map((action, index) => (
+            <Button
+              className="h-auto min-h-9 py-1.5 wrap-anywhere whitespace-normal"
+              key={action.label}
+              onClick={async () => {
+                await sendToThread(page, buildMessage(action, page));
+                // Only a new tab closes the popup by itself.
+                close();
+              }}
+              variant={index === 0 ? "default" : "outline"}
+            >
+              {action.label}
+            </Button>
+          ))}
         </div>
       ) : (
         <Empty className="p-4">
@@ -98,21 +92,25 @@ export const App = ({
           ) : null}
         </Empty>
       )}
-      <a
-        className={buttonVariants({
-          className: "text-muted-foreground",
-          size: "sm",
-          variant: "ghost",
-        })}
-        href={REVIEW_REQUESTS}
-        rel="noreferrer"
-        target="_blank"
-      >
-        Review requests
-        {reviewCount ? (
-          <Badge className="bg-red-600 text-white">{reviewCount}</Badge>
+      <footer className="text-muted-foreground flex *:flex-1">
+        <a
+          className={buttonVariants({ size: "sm", variant: "ghost" })}
+          href={REVIEW_REQUESTS}
+          rel="noreferrer"
+          target="_blank"
+        >
+          Review requests
+          {reviewCount ? (
+            <Badge className="bg-red-600 text-white">{reviewCount}</Badge>
+          ) : null}
+        </a>
+        {page && !on ? (
+          // Chrome's prompt can close the popup. The background script still hears the answer.
+          <Button onClick={() => turnOn()} size="sm" variant="ghost">
+            Turn on Ask agent
+          </Button>
         ) : null}
-      </a>
+      </footer>
     </main>
   );
 };
