@@ -36,20 +36,40 @@ export const CLASSIC_UNIFIED = buildClassic(`
   <tr><td></td><td id="${FILE}R4"></td><td class="blob-code">added</td></tr>
   <tr><td id="${FILE}L5"></td><td id="${FILE}R5"></td><td class="blob-code">kept</td></tr>`);
 
-/** GitHub's newer files page, with a renamed file. */
-export const NEWER_UNIFIED = buildNewer(`
-  <tr><td>4</td><td></td><td data-line-anchor="${RENAMED_FILE}L4">removed</td></tr>
-  <tr><td></td><td>4</td><td data-line-anchor="${RENAMED_FILE}R4"><span>+</span><div class="diff-text-inner">added</div></td></tr>
-  <tr><td>5</td><td>5</td><td data-line-anchor="${RENAMED_FILE}R5">kept</td></tr>`);
+/** A line number. An empty cell stands where the side has no line. */
+const buildNumber = (side: "left" | "right", line?: number) =>
+  line
+    ? `<td data-diff-cell="line-number" data-diff-side="${side}" data-line-number="${line}">${line}</td>`
+    : `<td data-diff-cell="empty" data-diff-side="${side}"></td>`;
 
-export const NEWER_SPLIT = buildNewer(`
+const buildCode = (
+  anchor: `${"L" | "R"}${number}`,
+  text: string,
+  type?: "addition" | "deletion"
+) =>
+  `<td data-diff-cell="text" data-diff-side="${anchor.startsWith("L") ? "left" : "right"}" data-line-anchor="${RENAMED_FILE}${anchor}" data-line-number="${anchor.slice(1)}"><code${
+    type
+      ? ` data-diff-type="${type}"><span data-diff-text-marker="true">${type === "addition" ? "+" : "-"}</span>`
+      : ">"
+  }<div data-diff-text-inner="true">${text}</div></code></td>`;
+
+/** The row above the first lines goes by the line before them, as if it were code. */
+const HUNK = `<tr><td colspan="4" data-diff-cell="hunk" data-diff-side="left" data-line-anchor="${RENAMED_FILE}R3"><div><button aria-label="Expand file up from line 4"></button><code><div data-diff-text-inner="true">@@ -4,2 +4,2 @@</div></code></div></td></tr>`;
+
+/** GitHub's newer files page, with a renamed file. */
+export const NEWER_UNIFIED = buildNewer(`${HUNK}
+  <tr>${buildNumber("left", 4)}${buildNumber("right")}${buildCode("L4", "removed", "deletion")}</tr>
+  <tr>${buildNumber("left")}${buildNumber("right", 4)}${buildCode("R4", "added", "addition")}</tr>
+  <tr>${buildNumber("left", 5)}${buildNumber("right", 5)}${buildCode("R5", "kept")}</tr>`);
+
+export const NEWER_SPLIT = buildNewer(`${HUNK}
   <tr>
-    <td>4</td><td data-line-anchor="${RENAMED_FILE}L4">removed</td>
-    <td>4</td><td data-line-anchor="${RENAMED_FILE}R4">added</td>
+    ${buildNumber("left", 4)}${buildCode("L4", "removed", "deletion")}
+    ${buildNumber("right", 4)}${buildCode("R4", "added", "addition")}
   </tr>
   <tr>
-    <td></td><td></td>
-    <td>5</td><td data-line-anchor="${RENAMED_FILE}R5">new</td>
+    ${buildNumber("left")}<td data-diff-cell="empty" data-diff-side="left"></td>
+    ${buildNumber("right", 5)}${buildCode("R5", "new", "addition")}
   </tr>`);
 
 /** GitHub's answer for the newer files page, cut down to what Pogo reads. Commits are oldest first. */

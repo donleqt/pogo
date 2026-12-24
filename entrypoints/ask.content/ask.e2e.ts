@@ -247,7 +247,7 @@ test("cancels a question, also while editing a drafted one", async () => {
 test("puts the button where the pointer let go", async () => {
   const { askButton, context, field, show, tab } = await launch();
   const wide =
-    "<style>table { border-collapse: collapse; width: 100% } .blob-code, [data-line-anchor] { height: 20px }</style>";
+    "<style>table { border-collapse: collapse; width: 100% } .blob-code, [data-line-anchor] { height: 20px } code { display: block; padding-left: 20px; position: relative } [data-diff-text-marker] { left: 0; position: absolute }</style>";
   await tab.setViewportSize({ height: 400, width: 1920 });
   const middle = async (text: string, left: number) => {
     const box = await tab.getByText(text, { exact: true }).boundingBox();
@@ -511,7 +511,7 @@ test("comes and goes with the switch in open tabs, and survives an update", asyn
   await expect(askButton).toHaveCount(1);
   await switchAccess(false);
   await expect(askButton).toHaveCount(0);
-  await expect(tab.locator("tr")).toHaveCount(3);
+  await expect(tab.locator("tr")).toHaveCount(4);
   await tab.reload();
   await expect(tab.getByText("added")).toBeVisible();
   await expect(askButton).toHaveCount(0);

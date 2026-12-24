@@ -73,6 +73,12 @@ const COMMIT = /^[\da-f]{40,64}$/u;
 /** An empty line holds only a line break. A diff leaves out the `\r` of Windows line endings. */
 const LINE_END = /\r?\n?$/u;
 
+/** The code without the plus or minus the newer page puts before it. The class is there signed out, and the attribute signed in. */
+const NEWER_TEXT = "[data-diff-text-inner], .diff-text-inner";
+
+/** The newer page names the row above some lines by the line before them, as if it were code. */
+const NOT_HUNK = ':not([data-diff-cell="hunk"])';
+
 /** Each older commit costs a request, and most of the time a push or two is all the page missed. */
 const MAX_OLDER_COMMITS = 3;
 
@@ -142,9 +148,9 @@ export const readDraggedLines = (): Selection | null => {
     (cells[cell.cellIndex - 1]?.id || (cell.cellIndex === 2 && cells[0]?.id));
 
   // A drag often ends at the start of the next line, which it does not include.
-  const hasSelectedText = (code?: Element | null) => {
+  const hasSelectedText = (code: Element) => {
     const part = selected.getRangeAt(0).cloneRange();
-    if (!(code && part.intersectsNode(code))) {
+    if (!part.intersectsNode(code)) {
       return false;
     }
     if (!code.contains(part.startContainer)) {
@@ -159,8 +165,10 @@ export const readDraggedLines = (): Selection | null => {
   const lines = [...table.rows]
     .filter(({ cells }) => {
       const code = cells[cell.cellIndex];
-      // The newer page puts a plus or minus before the code.
-      return hasSelectedText(code?.querySelector(".diff-text-inner") ?? code);
+      return (
+        code?.matches(NOT_HUNK) &&
+        hasSelectedText(code.querySelector(NEWER_TEXT) ?? code)
+      );
     })
     .map(getLine)
     .filter((line) => typeof line === "string" && line !== "");
@@ -209,7 +217,7 @@ export const findCode = (link: string, end: "first" | "last") => {
   const code = number
     ? // Unified view has both numbers before the code.
       number.closest("tr")?.querySelector(`#${anchor} ~ .blob-code`)
-    : document.querySelector(`td[data-line-anchor="${anchor}"]`);
+    : document.querySelector(`td[data-line-anchor="${anchor}"]${NOT_HUNK}`);
   return code instanceof HTMLTableCellElement ? code : undefined;
 };
 
@@ -293,7 +301,7 @@ const isSameCode = ({ code, ends, isCut, side }: ExactLines) => {
   const drawn = new Map(
     [
       ...document.querySelectorAll<HTMLTableCellElement>(
-        `table[data-diff-anchor="${id}"] td:is([id^="${side}"], [data-line-anchor^="${side}"])`
+        `table[data-diff-anchor="${id}"] td:is([id^="${side}"], [data-line-anchor^="${side}"])${NOT_HUNK}`
       ),
     ].map((cell) => {
       const line = cell.dataset.lineAnchor
@@ -301,7 +309,7 @@ const isSameCode = ({ code, ends, isCut, side }: ExactLines) => {
         : cell.parentElement?.querySelector(`#${cell.id} ~ .blob-code`);
       return [
         Number((cell.dataset.lineAnchor ?? cell.id).slice(side.length)),
-        (line?.querySelector(".diff-text-inner, .blob-code-inner") ?? line)
+        (line?.querySelector(`${NEWER_TEXT}, .blob-code-inner`) ?? line)
           ?.textContent,
       ] as const;
     })

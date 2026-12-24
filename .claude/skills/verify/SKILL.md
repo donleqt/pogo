@@ -167,6 +167,8 @@ attach it to the pull request; `.output` is ignored by git.
   `--screen-info` with a larger screen.
 - **`popup.html` opened as a tab proves nothing.** It becomes the current tab,
   so it never finds the pull request.
+- **Signed in, the newer page has hashed class names.** Find things by its
+  `data-` attributes, and keep the made-up pages in `test/diff-page.ts` like it.
 - **Lines far away are not on the newer page.** On a large diff it draws only
   what is near, so `--lines` finds nothing further down. Use a small one.
 - **`keyboard.press` never fires the shortcut.** The driver sends a raw key

@@ -11,6 +11,7 @@ import {
 } from "../test/diff-page";
 import {
   clearPickedLines,
+  findCode,
   findCommits,
   findFile,
   findSelectedCode,
@@ -91,6 +92,24 @@ describe("readDraggedLines", () => {
     document.body.innerHTML = NEWER_UNIFIED;
     drag("removed", "added", 0);
     expect(readDraggedLines()?.lines).toBe("old line 4");
+
+    // An added line without code still has its plus.
+    document.body.innerHTML = NEWER_SPLIT.replace(">new<", "><");
+    const code = findCode(`${FILES}#diff-0bR4-R5`, "last");
+    getSelection()?.setBaseAndExtent(
+      findText("added"),
+      0,
+      code ?? document,
+      code?.childNodes.length ?? 0
+    );
+    expect(readDraggedLines()?.lines).toBe("line 4");
+  });
+
+  it("does not take the row above the first lines for code", () => {
+    document.body.innerHTML = NEWER_UNIFIED;
+    drag("@@ -4,2 +4,2 @@", "@@ -4,2 +4,2 @@");
+    expect(readDraggedLines()).toBeNull();
+    expect(findCode(`${FILES}#diff-0bR3`, "last")).toBeUndefined();
   });
 
   it("finds nothing outside the diff or in a click", () => {
@@ -126,8 +145,8 @@ describe("placeUnder", () => {
     [CLASSIC_SPLIT, "#diff-0aL1-L2", ["old 1", "old 2"], [1, 1, 2]],
     [CLASSIC_SPLIT, "#diff-0aR13", ["new 13"], [3, 1]],
     [CLASSIC_UNIFIED, "#diff-0aL4-R4", ["removed", "added"], [2, 1]],
-    [NEWER_UNIFIED, "#diff-0bL4-R4", ["removed", "+added"], [2, 1]],
-    [NEWER_SPLIT, "#diff-0bL4", ["removed"], [1, 1, 2]],
+    [NEWER_UNIFIED, "#diff-0bL4-R4", ["-removed", "+added"], [2, 1]],
+    [NEWER_SPLIT, "#diff-0bL4", ["-removed"], [1, 1, 2]],
   ])("follows the last line in page %#", (html, hash, code, spans) => {
     document.body.innerHTML = html;
     history.replaceState(null, "", hash);
