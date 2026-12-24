@@ -45,7 +45,7 @@ To run a release by hand instead:
 - **Handle my comments**: asks the thread to deal with the open review comments.
 - **Improve evidence**: asks for better proof that the change works.
 
-Add, edit, reorder or remove actions in the settings, behind the gear in the popup. An update never changes a list you edited. To get a new or changed action, edit the list yourself or restore the defaults.
+Add, edit, reorder or remove actions in the settings, behind the gear in the popup. An update never changes a list you edited, with one exception: actions that use `{question}`, `{file}`, `{lines}` or `{link}` are removed, because you now ask about lines on the page. To get a new or changed action, edit the list yourself or restore the defaults.
 
 **Open in**, also in the settings, picks T3 Code in the browser or the desktop app.
 

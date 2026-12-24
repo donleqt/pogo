@@ -1,7 +1,8 @@
 import { browser } from "wxt/browser";
 import { defineBackground } from "wxt/utils/define-background";
+import { isOn } from "../lib/access";
 import { buildMessage, getActions } from "../lib/actions";
-import type { Draft } from "../lib/ask";
+import type { WorkerRequest } from "../lib/ask";
 import { keepAsk, openAsk } from "../lib/ask";
 import { readPage } from "../lib/page-context";
 import { keepReviewCount, refreshReviewCount } from "../lib/review-count";
@@ -16,13 +17,15 @@ export default defineBackground(() => {
     }
   });
 
-  browser.runtime.onMessage.addListener(
-    ({ message, page }: Draft, _, reply) => {
-      sendToThread(page, message).then(() => reply());
-      // Keeps the line open for the reply.
-      return true;
+  browser.runtime.onMessage.addListener((request: WorkerRequest, _, reply) => {
+    if (request === "isOn") {
+      isOn().then(reply);
+    } else {
+      sendToThread(request.page, request.message).then(() => reply());
     }
-  );
+    // Keeps the line open for the reply.
+    return true;
+  });
 
   browser.runtime.onInstalled.addListener(async ({ reason }) => {
     if (reason === "install") {

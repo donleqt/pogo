@@ -48,7 +48,10 @@ export const AskBox = ({
   question: string;
 }) => {
   const box = useRef<HTMLDivElement>(null);
-  const empty = !question.trim();
+  // A kept question can be too long once it is about other lines.
+  const blocked =
+    !question.trim() ||
+    (maxLength !== undefined && question.length > maxLength);
 
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     if (!(box.current && event.composedPath().includes(box.current))) {
@@ -68,7 +71,7 @@ export const AskBox = ({
       !drafted
     ) {
       event.preventDefault();
-      if (!(empty || event.repeat)) {
+      if (!(blocked || event.repeat)) {
         onDraft();
       }
     }
@@ -139,7 +142,7 @@ export const AskBox = ({
             <span className="text-muted-foreground min-w-32 flex-1 text-xs">
               Not posted to GitHub
             </span>
-            <Button disabled={empty} onClick={onDraft} size="sm">
+            <Button disabled={blocked} onClick={onDraft} size="sm">
               Draft in thread
               <kbd className="font-sans text-xs opacity-70">
                 {IS_MAC ? "⌘" : "Ctrl"} Enter

@@ -184,6 +184,19 @@ test("keeps the question while GitHub redraws, and lets other lines take over", 
   await askButton.click();
   await expect(field).toHaveAttribute("placeholder", "Ask about old line 4");
   await expect(field).toHaveValue("Why two?");
+
+  // A question that just fits one line is too long for a range.
+  const draft = tab.getByRole("button", { name: "Draft in thread" });
+  await field.fill("y".repeat(Number(await field.getAttribute("maxlength"))));
+  await expect(draft).toBeEnabled();
+  await tab.getByText("removed").click({ position: { x: 1, y: 5 } });
+  await tab.getByText("added").click({ modifiers: ["Shift"] });
+  await askButton.click();
+  await expect(field).toHaveAttribute(
+    "placeholder",
+    "Ask about old line 4 to new line 4"
+  );
+  await expect(draft).toBeDisabled();
   await context.close();
 });
 
@@ -242,6 +255,21 @@ test("comes and goes with the switch in open tabs, and survives an update", asyn
   await expect(tab.locator("pogo-ask")).toHaveCount(1);
   await tab.reload();
   await expect(askButton).toHaveCount(1);
+  await context.close();
+});
+
+test("stops on a page the user goes back to", async () => {
+  const { askButton, context, show, switchAccess, tab } = await launch();
+  await show(`${FILES}#diff-0bR4`, NEWER_UNIFIED);
+  await expect(askButton).toHaveCount(1);
+  await tab.evaluate(() => {
+    document.body.dataset.kept = "";
+  });
+  await tab.goto("https://example.com/");
+  await switchAccess(false);
+  await tab.goBack({ waitUntil: "commit" });
+  await expect(tab.locator("body")).toHaveAttribute("data-kept");
+  await expect(askButton).toHaveCount(0);
   await context.close();
 });
 

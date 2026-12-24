@@ -8,7 +8,7 @@ import {
 } from "react";
 import { browser } from "wxt/browser";
 import type { ContentScriptContext } from "wxt/utils/content-script-context";
-import type { Draft, PageRequest } from "@/lib/ask";
+import type { PageRequest, WorkerRequest } from "@/lib/ask";
 import { buildQuestion } from "@/lib/ask";
 import type { Selection } from "@/lib/page-context";
 import {
@@ -117,6 +117,13 @@ export const App = ({
     return true;
   });
 
+  /** Shows that the draft opened, unless the user moved on to another question meanwhile. */
+  const finish = useEffectEvent((sent: Selection, text: string) => {
+    if (step === "question" && sent === selection && text === question) {
+      setStep("opened");
+    }
+  });
+
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
@@ -196,8 +203,8 @@ export const App = ({
     await browser.runtime.sendMessage({
       message: buildQuestion(selection, question),
       page,
-    } satisfies Draft);
-    setStep("opened");
+    } satisfies WorkerRequest);
+    finish(selection, question);
   };
 
   return (

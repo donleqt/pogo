@@ -71,6 +71,8 @@ export const launchExtension = async ({
       "--ignore-certificate-errors",
     ],
     channel: "chromium",
+    // Playwright turns off what keeps a page alive for the back button.
+    ignoreDefaultArgs: ["--disable-back-forward-cache"],
   });
   await context.route(
     // The search is left to `githubPort`, so it carries the browser's own cookies.
