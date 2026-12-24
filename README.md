@@ -56,4 +56,10 @@ its shortcut. Choosing an action opens a link that contains the pull request
 address and the drafted message, if the action has one. The link goes to T3
 Code's website or, if you choose the desktop app, straight to the app. The
 message can name the file and the lines you selected and has the question you
-type, never the code. Pogo sends nothing else anywhere. No analytics, no tracking, no account.
+type, never the code. Pogo sends nothing else anywhere.
+
+Pogo keeps your actions and settings in your browser. Its use of information
+follows the Chrome Web Store User Data Policy, including the Limited Use
+requirements.
+
+No AI, no analytics, no tracking, no account.
