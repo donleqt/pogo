@@ -3,7 +3,13 @@ import { defineBackground } from "wxt/utils/define-background";
 import { isOn } from "../lib/access";
 import { buildMessage, getActions } from "../lib/actions";
 import type { WorkerRequest } from "../lib/ask";
-import { keepAsk, openAsk } from "../lib/ask";
+import {
+  changeQuestions,
+  draftQuestions,
+  keepAsk,
+  openAsk,
+  readQuestions,
+} from "../lib/ask";
 import { readPage } from "../lib/page-context";
 import { keepReviewCount, refreshReviewCount } from "../lib/review-count";
 import { sendToThread } from "../lib/thread-bridge";
@@ -17,23 +23,29 @@ export default defineBackground(() => {
     }
   });
 
-  browser.runtime.onMessage.addListener((request: WorkerRequest, _, reply) => {
+  const answer = async (request: WorkerRequest) => {
     if (request === "isOn") {
-      isOn().then(reply);
-    } else if (request === "shortcut") {
-      browser.commands
-        .getAll()
-        .then((commands) =>
-          reply(
-            commands.find(({ name }) => name === "run-first-action")?.shortcut
-          )
-        );
-    } else {
-      sendToThread(request.page, request.message).then(
-        () => reply(true),
-        () => reply(false)
-      );
+      return isOn();
     }
+    if (request === "shortcut") {
+      return (await browser.commands.getAll()).find(
+        ({ name }) => name === "run-first-action"
+      )?.shortcut;
+    }
+    switch (request.type) {
+      case "change":
+        return changeQuestions(request.page, request.change);
+      case "draft":
+        await sendToThread(request.page, request.message);
+        return true;
+      case "draftList":
+        return draftQuestions(request.page);
+      default:
+        return readQuestions(request.page);
+    }
+  };
+  browser.runtime.onMessage.addListener((request: WorkerRequest, _, reply) => {
+    answer(request).then(reply, () => reply(null));
     // Keeps the line open for the reply.
     return true;
   });

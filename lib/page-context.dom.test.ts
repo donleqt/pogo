@@ -8,16 +8,22 @@ import {
   CLASSIC_UNIFIED,
   NEWER_SPLIT,
   NEWER_UNIFIED,
+  signOut,
 } from "../test/diff-page";
 import {
   clearPickedLines,
   findCode,
   findCommits,
   findFile,
+  findPlace,
+  findPosition,
   findSelectedCode,
-  placeUnder,
+  markAsked,
+  placeRows,
   readDraggedLines,
+  readLines,
   readPickedLines,
+  removePlaced,
   selectAgain,
 } from "./page-context";
 
@@ -77,6 +83,14 @@ describe("readDraggedLines", () => {
       "0bL4-R4",
     ],
     [NEWER_SPLIT, "added", "new", "src/after.ts", "lines 4-5", "0bR4-R5"],
+    [
+      signOut(NEWER_SPLIT),
+      "added",
+      "new",
+      "src/after.ts",
+      "lines 4-5",
+      "0bR4-R5",
+    ],
   ])("reads a drag in page %#", (html, from, to, file, lines, hash) => {
     document.body.innerHTML = html;
     drag(from, to);
@@ -140,47 +154,166 @@ describe("readPickedLines", () => {
   });
 });
 
-describe("placeUnder", () => {
+/** Finds lines by their hash in the address. */
+const pick = (hash: string) => {
+  history.replaceState(null, "", hash);
+  const selection = readPickedLines();
+  if (!selection) {
+    throw new Error("No lines are picked");
+  }
+  return selection;
+};
+
+describe("placeRows", () => {
   it.each([
     [CLASSIC_SPLIT, "#diff-0aL1-L2", ["old 1", "old 2"], [1, 1, 2]],
     [CLASSIC_SPLIT, "#diff-0aR13", ["new 13"], [3, 1]],
     [CLASSIC_UNIFIED, "#diff-0aL4-R4", ["removed", "added"], [2, 1]],
     [NEWER_UNIFIED, "#diff-0bL4-R4", ["-removed", "+added"], [2, 1]],
     [NEWER_SPLIT, "#diff-0bL4", ["-removed"], [1, 1, 2]],
+    [signOut(NEWER_SPLIT), "#diff-0bL4", ["-removed"], [1, 1, 2]],
   ])("follows the last line in page %#", (html, hash, code, spans) => {
     document.body.innerHTML = html;
-    history.replaceState(null, "", hash);
-    const selection = readPickedLines();
+    const selection = pick(hash);
     const box = document.createElement("div");
-    if (!selection) {
-      throw new Error("No lines are picked");
-    }
+    const place = () => placeRows([{ at: "last", element: box, selection }]);
     expect(
       findSelectedCode(selection).map(({ textContent }) => textContent)
     ).toEqual(code);
 
-    placeUnder(selection, box);
+    place();
     const row = box.closest("tr");
     expect(row?.previousElementSibling?.textContent).toContain(code.at(-1));
     expect([...(row?.cells ?? [])].map(({ colSpan }) => colSpan)).toEqual(
       spans
     );
     expect(box.closest("td")?.cellIndex).toBe(1);
-    placeUnder(selection, box);
+    place();
     expect(box.closest("tr")).toBe(row);
 
     // GitHub drops the file, then draws it again.
     document.body.innerHTML = "";
-    placeUnder(selection, box);
+    place();
     expect(box.isConnected).toBe(false);
     document.body.innerHTML = html;
-    placeUnder(selection, box);
+    place();
     expect(box.isConnected).toBe(true);
-    placeUnder(null, box);
+    removePlaced(box);
     expect(document.querySelectorAll("tr")).toHaveLength(
       new DOMParser().parseFromString(html, "text/html").querySelectorAll("tr")
         .length
     );
+  });
+
+  it("keeps the order of what shares a place, and moves nothing that is there", () => {
+    document.body.innerHTML = signOut(NEWER_UNIFIED);
+    const line = pick("#diff-0bR4");
+    const build = (at: "last" | "top", id: string) => ({
+      at,
+      element: Object.assign(document.createElement("i"), { id }),
+      selection: line,
+    });
+    const items = [
+      build("last", "a"),
+      build("top", "b"),
+      build("last", "c"),
+      build("top", "d"),
+    ];
+    placeRows(items);
+    const rows = [...document.querySelectorAll("tr")];
+    expect(
+      rows.map((row) => row.querySelector("i")?.id ?? row.textContent.trim())
+    ).toEqual([
+      "b",
+      "d",
+      "@@ -4,2 +4,2 @@",
+      "4-removed",
+      "4+added",
+      "a",
+      "c",
+      "55kept",
+    ]);
+    placeRows(items);
+    expect([...document.querySelectorAll("tr")]).toEqual(rows);
+
+    // They hold no code, and the rows they are in are not lines.
+    expect(findSelectedCode(pick("#diff-0bR4-R5"))).toHaveLength(2);
+    placeRows([build("top", "e"), ...items.slice(0, 1)]);
+    expect(document.querySelector("tbody i")?.id).toBe("e");
+  });
+});
+
+describe("markAsked", () => {
+  it("marks the lines somebody asked about, and no others", () => {
+    document.body.innerHTML = CLASSIC_SPLIT;
+    const getMarked = () =>
+      [...document.querySelectorAll("[data-pogo-asked]")].map(
+        ({ textContent }) => textContent
+      );
+    markAsked([pick("#diff-0aL1"), pick("#diff-0aR12-R13")]);
+    expect(getMarked()).toEqual(["old 1", "new 12", "new 13"]);
+    markAsked([pick("#diff-0aR13")]);
+    expect(getMarked()).toEqual(["new 13"]);
+    markAsked([]);
+    expect(getMarked()).toEqual([]);
+  });
+});
+
+describe("findPosition", () => {
+  it.each([CLASSIC_UNIFIED, NEWER_UNIFIED, NEWER_SPLIT, signOut(NEWER_SPLIT)])(
+    "puts a removed line by the new lines around it in page %#",
+    (html) => {
+      document.body.innerHTML = html;
+      const id = html === CLASSIC_UNIFIED ? "0a" : "0b";
+      const [removed, added, last] = ["L4", "R4", "R5"].map((line) =>
+        findPosition(pick(`#diff-${id}${line}`))
+      );
+      expect(added).toBe(4);
+      expect(last).toBe(5);
+      // Also when both are in one row.
+      expect(removed).toBeLessThan(4);
+    }
+  );
+});
+
+describe("findPlace", () => {
+  it.each([
+    [CLASSIC_UNIFIED, "0a"],
+    [NEWER_UNIFIED, "0b"],
+    [signOut(NEWER_UNIFIED), "0b"],
+  ])("follows lines through a change in page %#", (html, id) => {
+    document.body.innerHTML = html;
+    const [added, both] = ["R4", "L4-R4"].map((range) =>
+      pick(`#diff-${id}${range}`)
+    );
+    if (!(added && both)) {
+      throw new Error("No lines are picked");
+    }
+    const known = readLines(added.link);
+    const knownBoth = readLines(both.link);
+    expect(findPlace(added, known)).toBe("here");
+    expect(findPlace(both, knownBoth)).toBe("here");
+    // Nothing says what the code was.
+    expect(findPlace(added)).toBe("unclear");
+    expect(findPlace(added, null)).toBe("unclear");
+
+    // The line itself is the same, but the one after it is not.
+    findText("kept").nodeValue = "pushed";
+    expect(findPlace(added, known)).toBe("changed");
+    document.body.innerHTML = html;
+    expect(findPlace(added, known)).toBe("here");
+
+    // Only the old side is another one.
+    findText("removed").nodeValue = "pushed";
+    expect(findPlace(added, known)).toBe("here");
+    expect(findPlace(both, knownBoth)).toBe("changed");
+
+    // Its rows are not drawn now, then the whole file is not.
+    document.body.innerHTML = html;
+    findText("added").parentElement?.closest("tr")?.remove();
+    expect(findPlace(added, known)).toBe("unclear");
+    document.body.innerHTML = "";
+    expect(findPlace(added, known)).toBe("gone");
   });
 });
 

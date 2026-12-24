@@ -39,6 +39,7 @@ To run a release by hand instead:
 ## Actions
 
 - **Ask agent**, on the page: drafts your question with the file, the lines and a link. Drag over code in the diff or click a line number, then click the **Ask agent** button that appears there. Turn it on in the popup or the settings.
+- **Add to list**, in the same box: keeps the question while you read on, then drafts all of them in one message.
 - **Open thread**: opens the thread without a message.
 - **Babysit**: asks the thread to look after the pull request until it is ready to merge.
 - **Catch up**: asks for a summary of where the pull request stands.
@@ -66,12 +67,14 @@ If you turn on **Ask agent and review count**, Chrome's prompt says "read and
 change" for GitHub. Pogo then does three things there:
 
 - Its script loads on GitHub pages and does nothing outside pull requests. On a
-  pull request it reads which lines you select and draws its own button and
-  box. The drafted message names the file and the lines, links to them and has
-  the question you type, never the code. Pogo never posts to GitHub.
-- While the box is open, it reads from GitHub which commits the diff compares
-  and the file you ask about, to link to the exact commit. The file never leaves
-  the page.
+  pull request it reads which lines you select and draws its own button, box
+  and list of questions. The drafted message names the files and the lines,
+  links to them and has the questions you type, never the code. Pogo never posts
+  to GitHub.
+- When you ask about lines, it reads from GitHub which commits the diff compares
+  and the file you ask about, to link to the exact commit. When you load a pull
+  request that still has questions on its list, it reads their files again, to
+  show each question at the right lines. The files never leave the page.
 - It asks GitHub every few minutes, and when you open Pogo, how many pull
   requests wait for your review, using the login your browser already has. The
   number stays in your browser.
@@ -80,7 +83,9 @@ Turning the switch off removes the access, and the script stops in every tab.
 
 Pogo sends nothing else anywhere.
 
-Pogo keeps your actions and settings in your browser. Its use of information
+Pogo keeps your actions and settings in your browser. It also keeps the
+questions on a list there, with their files, line numbers and links but never
+the code, until you press **Done** or close Chrome. Its use of information
 follows the Chrome Web Store User Data Policy, including the Limited Use
 requirements.
 

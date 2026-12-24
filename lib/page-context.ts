@@ -9,17 +9,31 @@ export interface Selection {
   link: string;
 }
 
-/** Lines of a file at one commit, where no push can change them. */
-export interface ExactLines extends Selection {
-  /** The file at that commit, line by line. It never leaves this page. */
-  code: string[];
+/** Lines on one side of a diff. */
+interface Side {
   /** The numbers of the first and last line. */
   ends: number[];
-  /** Whether the file goes on after `code`. */
-  isCut: boolean;
   /** The file and side in the diff, as in `diff-0aR`. */
   side: string;
 }
+
+/** Lines whose code is known, to tell whether the page still shows them. */
+export interface KnownLines extends Side {
+  /** The file on that side, line by line. It never leaves this page. */
+  code: (string | null | undefined)[];
+  /** Whether `code` leaves out some of the file. */
+  isCut: boolean;
+}
+
+/** Lines of a file at one commit, where no push can change them. */
+export interface ExactLines extends KnownLines, Selection {}
+
+/**
+ * Where some lines are now. `changed` when the page shows other code, `unclear`
+ * when their code is not known or they are not in view, and `gone` while their
+ * file is not on the page.
+ */
+export type Place = "changed" | "gone" | "here" | "unclear";
 
 /** The commits on both sides of a diff. */
 interface Commits {
@@ -61,6 +75,9 @@ const WAITING_REVIEWS = `https://github.com/search?${new URLSearchParams({
 const PULL_REQUEST =
   /^https:\/\/github\.com\/(?<owner>[\w.-]+)\/(?<repo>[\w.-]+)\/pull\/(?<number>[1-9]\d*)(?=[/?#]|$)/u;
 
+/** The pages of a pull request that show its diff, whole or for some commits. */
+const DIFF_PAGE = /^\/(?:files|changes|commits\/[\da-f]+)(?=[/?#]|$)/u;
+
 /** GitHub names a line by its file, its side (`L` is old, `R` is new) and its number. */
 const LINES =
   /#(?<id>diff-[\da-f]+)(?<range>(?<side>[LR])(?<start>\d+)(?:-(?<endSide>[LR])(?<end>\d+))?)$/u;
@@ -75,6 +92,9 @@ const LINE_END = /\r?\n?$/u;
 
 /** The code without the plus or minus the newer page puts before it. The class is there signed out, and the attribute signed in. */
 const NEWER_TEXT = "[data-diff-text-inner], .diff-text-inner";
+
+/** The code of a line on either page. */
+const CODE = ".blob-code, [data-line-anchor]";
 
 /** The newer page names the row above some lines by the line before them, as if it were code. */
 const NOT_HUNK = ':not([data-diff-cell="hunk"])';
@@ -100,6 +120,12 @@ export const readPage = (address = ""): PullRequest | null => {
     : null;
 };
 
+/** Finds the pull request whose diff an address shows. */
+export const readDiffPage = (address: string) => {
+  const page = readPage(address);
+  return page && DIFF_PAGE.test(address.slice(page.url.length)) ? page : null;
+};
+
 /** Puts the lines an address points at into words. */
 export const describeLines = (address: string) => {
   const {
@@ -113,6 +139,23 @@ export const describeLines = (address: string) => {
     return `${old}line ${start} to ${endSide === "L" ? "old" : "new"} line ${end}`;
   }
   return start === end ? `${old}line ${start}` : `${old}lines ${start}-${end}`;
+};
+
+/** Splits the lines a link points at by the side they are on. */
+const splitSides = (link: string): Side[] => {
+  const {
+    id,
+    side,
+    start,
+    endSide = side,
+    end = start,
+  } = LINES.exec(link)?.groups ?? {};
+  return side === endSide
+    ? [{ ends: [Number(start), Number(end)], side: `${id}${side}` }]
+    : [
+        { ends: [Number(start), Number(start)], side: `${id}${side}` },
+        { ends: [Number(end), Number(end)], side: `${id}${endSide}` },
+      ];
 };
 
 /** Finds the file and puts the lines into words. Null while GitHub has not loaded the file. */
@@ -203,6 +246,11 @@ export const clearPickedLines = () => {
 /** The newer page shows a menu this wide at the right end of the line the pointer is on. */
 export const LINE_MENU_WIDTH = 28;
 
+const findTable = (link: string) =>
+  document.querySelector<HTMLTableElement>(
+    `table[data-diff-anchor="${LINES.exec(link)?.groups?.id}"]`
+  );
+
 /** Finds the code of the first or last selected line. Nothing while its row is not on the page. */
 export const findCode = (link: string, end: "first" | "last") => {
   const {
@@ -232,6 +280,8 @@ export const findSelectedCode = ({ link }: Selection) => {
     ? rows
         .slice(from, rows.findIndex((row) => row.contains(last)) + 1)
         .flatMap(({ cells }) => cells[last.cellIndex] ?? [])
+        // Not the rows between them that hold something of Pogo's.
+        .filter((cell) => cell.matches(CODE))
     : [];
 };
 
@@ -245,41 +295,134 @@ export const selectAgain = (selection: Selection) => {
   }
 };
 
-/**
- * Puts an element under the first or last selected line, in a row of its own and
- * in line with the code. The element leaves the page while that line is not on it.
- */
-export const placeUnder = (
-  selection: Selection | null,
-  element: Element,
-  end: "first" | "last" = "last"
-) => {
-  const placed = element.closest("tr");
-  const code = selection && findCode(selection.link, end);
-  const line = code?.closest("tr");
-  if (line && placed?.previousElementSibling === line) {
-    return;
+/** Marks the lines somebody asked about, and only those. */
+export const ASKED = "data-pogo-asked";
+
+export const markAsked = (asked: Selection[]) => {
+  const cells = new Set(asked.flatMap(findSelectedCode));
+  for (const cell of document.querySelectorAll(`[${ASKED}]`)) {
+    if (!cells.has(cell as HTMLTableCellElement)) {
+      cell.removeAttribute(ASKED);
+    }
   }
-  placed?.remove();
-  if (!(code && line)) {
-    element.remove();
-    return;
+  for (const cell of cells) {
+    cell.setAttribute(ASKED, "");
   }
+};
+
+/** Builds a row that holds an element in the second of these columns, or in the only one. */
+const buildRow = (element: Element, spans: number[]) => {
   const row = document.createElement("tr");
   // GitHub styles its cells by their class, or by being in its table.
   row.style.cssText = "background:none;border:0;user-select:none";
-  for (const span of [
-    code.cellIndex,
-    1,
-    line.cells.length - code.cellIndex - 1,
-  ].filter(Boolean)) {
-    row.insertCell().colSpan = span;
-  }
-  for (const cell of row.cells) {
+  for (const span of spans.filter(Boolean)) {
+    const cell = row.insertCell();
+    cell.colSpan = span;
     cell.style.cssText = "border:0;padding:0";
   }
-  row.cells[1]?.append(element);
-  line.after(row);
+  row.cells[spans.length > 1 ? 1 : 0]?.append(element);
+  return row;
+};
+
+/** Takes an element off the page, with the row it was in. */
+export const removePlaced = (element: Element) => {
+  element.closest("tr")?.remove();
+  element.remove();
+};
+
+/** An element, and where it goes: under the first or last line of a selection, or on top of its file. */
+export interface Placed {
+  at: "first" | "last" | "top";
+  element: Element;
+  selection: Selection;
+}
+
+/** Finds the line an element goes under, or the lines it goes on top of, and the columns for its row. */
+const findAnchor = ({ at, selection }: Placed) => {
+  if (at === "top") {
+    const lines = findTable(selection.link)?.tBodies[0];
+    return (
+      lines && {
+        anchor: lines,
+        spans: [
+          [...(lines.rows[0]?.cells ?? [])].reduce(
+            (sum, { colSpan }) => sum + colSpan,
+            0
+          ),
+        ],
+      }
+    );
+  }
+  const code = findCode(selection.link, at);
+  const line = code?.closest("tr");
+  return code && line
+    ? {
+        anchor: line,
+        // In line with the code.
+        spans: [code.cellIndex, 1, line.cells.length - code.cellIndex - 1],
+      }
+    : undefined;
+};
+
+/**
+ * Puts elements in rows of their own. Those in the same place keep their order.
+ * An element leaves the page while its place is not on it.
+ */
+export const placeRows = (items: Placed[]) => {
+  const last = new Map<Element, Element>();
+  for (const item of items) {
+    const { at, element } = item;
+    const row = element.closest("tr");
+    const target = findAnchor(item);
+    if (!target) {
+      removePlaced(element);
+      continue;
+    }
+    const { anchor, spans } = target;
+    const before = last.get(anchor) ?? (at === "top" ? null : anchor);
+    if (
+      row?.previousElementSibling === before &&
+      (before || row.parentElement === anchor)
+    ) {
+      // Moving it for nothing would take the focus from it.
+      last.set(anchor, row);
+      continue;
+    }
+    removePlaced(element);
+    const next = buildRow(element, spans);
+    if (before) {
+      before.after(next);
+    } else {
+      anchor.prepend(next);
+    }
+    last.set(anchor, next);
+  }
+};
+
+/**
+ * Finds where lines come in their file, to sort by. Old lines follow the new
+ * line above them, because both sides count for themselves.
+ */
+export const findPosition = ({ link }: Selection) => {
+  const { id, side, start } = LINES.exec(link)?.groups ?? {};
+  if (side === "R") {
+    return Number(start);
+  }
+  const row = findCode(link, "first")?.closest("tr");
+  const above = [...(row?.closest("table")?.rows ?? [])]
+    .slice(0, row?.rowIndex ?? 0)
+    .flatMap(({ cells }) => [...cells])
+    .findLast((cell) =>
+      cell.matches(
+        `:is([id^="${id}R"], [data-line-anchor^="${id}R"])${NOT_HUNK}`
+      )
+    );
+  return (
+    Number(
+      (above?.id || above?.dataset.lineAnchor)?.slice(`${id}R`.length) ?? 0
+    ) +
+    Number(start) / 1e7
+  );
 };
 
 /** Finds the path a file had on the old side. */
@@ -292,41 +435,74 @@ const findOldPath = (id: string, path: string) =>
   )?.groups?.old ??
   path;
 
-/**
- * Whether the page shows the same code as a file. It compares every line GitHub
- * has drawn on that side, because a lone bracket is the same in many commits.
- */
-const isSameCode = ({ code, ends, isCut, side }: ExactLines) => {
-  const drawn = new Map(
-    [
-      ...document.querySelectorAll<HTMLTableCellElement>(
-        `table[data-diff-anchor="${side.slice(0, -1)}"] td:is([id^="${side}"], [data-line-anchor^="${side}"], [data-diff-cell="line-number"][data-diff-side="${side.endsWith("L") ? "left" : "right"}"])${NOT_HUNK}`
-      ),
-    ].map((cell) => {
-      // The newer page names a line that did not change by its new number only, so its old one is read from the numbers.
-      const line = [...(cell.closest("tr")?.cells ?? [])]
-        .slice(cell.cellIndex)
-        .find((next) => next.matches(".blob-code, [data-line-anchor]"));
-      return [
-        Number(
-          cell.dataset.lineAnchor?.slice(side.length) ??
-            (cell.id.slice(side.length) || cell.dataset.lineNumber)
-        ),
-        (line?.querySelector(`${NEWER_TEXT}, .blob-code-inner`) ?? line)
-          ?.textContent,
-      ] as const;
-    })
-  );
-  return (
-    ends.every((line) => drawn.has(line) && line <= code.length) &&
-    [...drawn].every(
-      ([line, text]) => code[line - 1] === text || (isCut && line > code.length)
-    )
-  );
+/** Reads every line GitHub has drawn on one side of a file, each at the index of its number. */
+const readDrawnCode = (side: string) => {
+  const drawn: KnownLines["code"] = [];
+  for (const cell of document.querySelectorAll<HTMLTableCellElement>(
+    `table[data-diff-anchor="${side.slice(0, -1)}"] td:is([id^="${side}"], [data-line-anchor^="${side}"], [data-diff-cell="line-number"][data-diff-side="${side.endsWith("L") ? "left" : "right"}"])${NOT_HUNK}`
+  )) {
+    // The newer page names a line that did not change by its new number only, so its old one is read from the numbers.
+    const line = [...(cell.closest("tr")?.cells ?? [])]
+      .slice(cell.cellIndex)
+      .find((next) => next.matches(CODE));
+    drawn[
+      Number(
+        cell.dataset.lineAnchor?.slice(side.length) ??
+          (cell.id.slice(side.length) || cell.dataset.lineNumber)
+      ) - 1
+    ] = (
+      line?.querySelector(`${NEWER_TEXT}, .blob-code-inner`) ?? line
+    )?.textContent;
+  }
+  return drawn;
 };
 
-/** Whether the page still shows these lines. GitHub can draw newer ones in their place. */
-export const areOnPage = (lines: ExactLines[]) => lines.every(isSameCode);
+/** Reads the code around selected lines as the page shows it now, for each side they are on. */
+export const readLines = (link: string): KnownLines[] =>
+  splitSides(link).map((lines) => ({
+    ...lines,
+    code: readDrawnCode(lines.side),
+    isCut: true,
+  }));
+
+/** Whether no drawn line has other code. It takes them all, because a lone bracket is the same in many commits. */
+const isSameCode = ({ code, isCut }: KnownLines, drawn: KnownLines["code"]) =>
+  // This skips the numbers that are not drawn.
+  drawn.every(
+    (text, index) =>
+      code[index] === text || (isCut && code[index] === undefined)
+  );
+
+const areDrawn = ({ code, ends }: KnownLines, drawn: KnownLines["code"]) =>
+  ends.every((line) => line - 1 in drawn && line <= code.length);
+
+/** Reads each side of a file only once, for many questions about one unchanged page. */
+export const createDrawnReader = (): typeof readDrawnCode => {
+  const sides = new Map<string, KnownLines["code"]>();
+  return (side) => {
+    const drawn = sides.get(side) ?? readDrawnCode(side);
+    sides.set(side, drawn);
+    return drawn;
+  };
+};
+
+/** Finds out where lines are now, from what their code was. */
+export const findPlace = (
+  { link }: Selection,
+  known?: KnownLines[] | null,
+  readDrawn = readDrawnCode
+): Place => {
+  if (!findTable(link)?.querySelector(CODE)) {
+    return "gone";
+  }
+  const sides = (known ?? []).map(
+    (lines) => [lines, readDrawn(lines.side)] as const
+  );
+  if (!sides.every((side) => isSameCode(...side))) {
+    return "changed";
+  }
+  return known && sides.every((side) => areDrawn(...side)) ? "here" : "unclear";
+};
 
 /** Finds the commits in GitHub's answer for its newer files page. */
 export const findCommits = (answer: {
@@ -401,8 +577,19 @@ export const findFile = (html: string) => {
   };
 };
 
+type FileAtCommit = ReturnType<typeof findFile> & {
+  isMissing: boolean;
+  link: string;
+};
+
+/** The files read on this page. A file never changes at its commit, and GitHub soon turns down a second read. */
+const filesRead = new Map<string, FileAtCommit>();
+
 /** Reads a file at a commit, and finds the link that shows its lines. */
-const readFile = async (link: string, signal: AbortSignal) => {
+const readFile = async (
+  link: string,
+  signal: AbortSignal
+): Promise<FileAtCommit> => {
   const read = async (shown: string) => {
     const response = await fetch(shown, { redirect: "error", signal });
     if (!response.ok && response.status !== 404) {
@@ -414,40 +601,76 @@ const readFile = async (link: string, signal: AbortSignal) => {
       link: shown,
     };
   };
-  const file = await read(link);
-  if (file.isDrawn || file.isMissing) {
-    return file;
+  const findShown = async () => {
+    const file = await read(link);
+    if (file.isDrawn || file.isMissing) {
+      return file;
+    }
+    return file.code.length > 0
+      ? { ...file, link: `${link}?plain=1` }
+      : read(`${link}?plain=1`);
+  };
+  const file = filesRead.get(link) ?? (await findShown());
+  if (!file.isMissing) {
+    filesRead.set(link, file);
   }
-  return file.code.length > 0
-    ? { ...file, link: `${link}?plain=1` }
-    : read(`${link}?plain=1`);
+  return file;
+};
+
+/** Reads files one after another and each only once, because GitHub turns down a burst. */
+export const createFileReader = (signal: AbortSignal) => {
+  const reads = new Map<
+    string,
+    Promise<Pick<KnownLines, "code" | "isCut"> | null>
+  >();
+  return (link: string) => {
+    const file =
+      reads.get(link) ??
+      Promise.resolve([...reads.values()].at(-1))
+        .then(() =>
+          readFile(link, AbortSignal.any([signal, AbortSignal.timeout(15_000)]))
+        )
+        .then(
+          ({ code, isCut, isMissing }) => (isMissing ? null : { code, isCut }),
+          () => null
+        );
+    reads.set(link, file);
+    return file;
+  };
+};
+
+/** Reads the code of lines whose commit was found before. Null when GitHub does not give it. */
+export const readLinesAgain = async (
+  { link }: Selection,
+  exact: Selection[],
+  read: ReturnType<typeof createFileReader>
+): Promise<KnownLines[] | null> => {
+  const files = await Promise.all(
+    exact.map((lines) => read(lines.link.split("#", 1)[0] ?? ""))
+  );
+  const known = splitSides(link).flatMap((lines, index) =>
+    files[index] ? { ...lines, ...files[index] } : []
+  );
+  return known.length === files.length ? known : null;
 };
 
 /**
  * Finds the commit the selected lines are at, for each side they are on. Null
- * unless the code on the page is the same there: GitHub names the newest commit
- * even when the page still shows an older one.
+ * unless the code the page shows as this starts is the same there: GitHub names
+ * the newest commit even when the page still shows an older one.
  */
 export const findExactLines = async (
   { file, link }: Selection,
   signal: AbortSignal
 ): Promise<ExactLines[] | null> => {
-  const {
-    id = "",
-    side = "",
-    start = "",
-    endSide = side,
-    end = start,
-  } = LINES.exec(link)?.groups ?? {};
   const page = readPage(link);
 
   const findSide = async (
     { left, older, right }: Commits,
-    [from = "", to = from]: string[]
+    { code: drawn, ends, side }: KnownLines
   ) => {
-    const isOld = from.startsWith("L");
-    const path = isOld ? findOldPath(id, file) : file;
-    const ends = [from, to].map((line) => Number(line.slice(1)));
+    const isOld = side.endsWith("L");
+    const path = isOld ? findOldPath(side.slice(0, -1), file) : file;
     for (const commit of (isOld ? [left] : [right, ...older]).filter((oid) =>
       COMMIT.test(oid)
     )) {
@@ -459,11 +682,11 @@ export const findExactLines = async (
         ends,
         file: path,
         isCut,
-        lines: `${describeLines(`#${id}${from}${from === to ? "" : `-${to}`}`)} at ${commit.slice(0, 7)}`,
+        lines: `${describeLines(`#${side}${ends.join(`-${side.at(-1)}`)}`)} at ${commit.slice(0, 7)}`,
         link: `${shown}#${[...new Set(ends)].map((line) => `L${line}`).join("-")}`,
-        side: `${id}${from[0]}`,
+        side,
       };
-      if (isSameCode(lines)) {
+      if (areDrawn(lines, drawn) && isSameCode(lines, drawn)) {
         return lines;
       }
     }
@@ -471,16 +694,12 @@ export const findExactLines = async (
   };
 
   try {
+    // Read before anything is waited for, as a push can change the page meanwhile.
+    const shown = readLines(link);
     const commits = page && (await readCommits(new URL(link), page, signal));
-    const first = `${side}${start}`;
-    const last = `${endSide}${end}`;
     const found =
       commits &&
-      (await Promise.all(
-        (side === endSide ? [[first, last]] : [[first], [last]]).map((ends) =>
-          findSide(commits, ends)
-        )
-      ));
+      (await Promise.all(shown.map((lines) => findSide(commits, lines))));
     return found?.every((lines) => lines !== null) ? found : null;
   } catch {
     return null;

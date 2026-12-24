@@ -1,8 +1,19 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 import {
+  BASE,
+  drag,
+  FILES,
+  FIRST,
+  HEAD,
+  launch,
+  NEW_CODE,
+  OLD_CODE,
+  REPO,
+  SECOND,
+} from "../../test/ask-page";
+import {
   buildChanges,
-  buildFilePage,
   CLASSIC_SPLIT,
   CLASSIC_UNIFIED,
   NEWER_SPLIT,
@@ -10,63 +21,9 @@ import {
 } from "../../test/diff-page";
 import { launchExtension } from "../../test/extension";
 
-const FILES = "https://github.com/octo-org/hello-world/pull/123/files?w=1";
-const REPO = "https://github.com/octo-org/hello-world";
-const [BASE = "", FIRST = "", SECOND = "", HEAD = ""] = [
-  "a",
-  "b",
-  "c",
-  "d",
-].map((digit) => digit.repeat(40));
-/** What `NEWER_UNIFIED` shows, before and after the change. */
-const OLD_CODE = ["one", "two", "three", "removed", "kept"];
-const NEW_CODE = ["one", "two", "three", "added", "kept"];
-const LINK = "https://app.t3.codes/new?pr=octo-org/hello-world/123";
-
-/** Starts the browser with the switch on. */
-const launch = async () => {
-  const extension = await launchExtension();
-  await extension.switchAccess(true);
-  const { context, tab } = extension;
-  return {
-    ...extension,
-    askButton: tab.getByRole("button", { name: "Ask agent" }),
-    /** Answers with a file's code at a commit. */
-    answerFile: (
-      path: string,
-      code: string[] | null,
-      options?: Parameters<typeof buildFilePage>[1]
-    ) =>
-      extension.answer(
-        `${REPO}/blob/${path}`,
-        code && buildFilePage(code, options)
-      ),
-    field: tab.getByRole("textbox", { name: "Ask about" }),
-    /** Runs `send`, which acts on the page, and returns the message it drafts. */
-    getDraft: async (send: () => Promise<unknown>) => {
-      const opened = context.waitForEvent("page");
-      await send();
-      const thread = await opened;
-      await expect(thread).toHaveURL((url) => url.href.startsWith(LINK));
-      const message = new URL(thread.url()).searchParams.get("prompt");
-      await thread.close();
-      return message;
-    },
-  };
-};
-
-const drag = async (tab: Page, from: string, to: string) => {
-  // Dragging text that is already selected would move it.
-  await tab.getByText("Description").click();
-  await tab.getByText(from, { exact: true }).hover();
-  await tab.mouse.down();
-  await tab.getByText(to, { exact: true }).hover();
-  await expect(tab.getByRole("button", { name: "Ask agent" })).toHaveCount(0);
-  await tab.mouse.up();
-};
-
 test("asks about dragged lines and keeps the draft until it is done", async () => {
-  const { askButton, context, field, getDraft, show, tab } = await launch();
+  const { askButton, context, field, getDraft, show, status, tab } =
+    await launch();
   await show(FILES, CLASSIC_SPLIT);
   await tab.getByText("Description").click({ clickCount: 3 });
   await expect(askButton).toHaveCount(0);
@@ -116,9 +73,9 @@ test("asks about dragged lines and keeps the draft until it is done", async () =
   expect(await getDraft(() => tab.keyboard.press("ControlOrMeta+Enter"))).toBe(
     message
   );
-  await expect(tab.getByRole("status")).toHaveText("Opened in T3 Code");
+  await expect(status).toHaveText("Opened in T3 Code");
   await tab.getByRole("button", { name: "Done" }).click();
-  await expect(tab.getByRole("status")).toHaveCount(0);
+  await expect(status).toHaveCount(0);
   await expect(askButton).toHaveCount(0);
   await drag(tab, "old 1", "old 2");
   await askButton.click();
@@ -134,12 +91,13 @@ test("drafts a question once, and again only after an edit", async () => {
   const {
     askButton,
     context,
+    failNextTab,
     field,
     getDraft,
     pressShortcut,
     show,
+    status,
     tab,
-    worker,
   } = await launch();
   const threads: Page[] = [];
   context.on("page", (page) => threads.push(page));
@@ -148,23 +106,18 @@ test("drafts a question once, and again only after an edit", async () => {
   await field.fill("Why?");
   const about = `About src/after.ts, line 4: ${FILES}#diff-0bR4\n\n`;
   const draft = tab.getByRole("button", { name: "Draft in T3 Code" });
-  const status = tab.getByRole("status");
 
-  // Chrome opens no tab while the user drags one, for example.
-  await worker.evaluate(`
-    self.create = chrome.tabs.create;
-    chrome.tabs.create = async () => {
-      chrome.tabs.create = self.create;
-      throw new Error("Tabs cannot be edited right now");
-    };
-  `);
+  await failNextTab();
   await draft.click();
-  await expect
-    .poll(() => worker.evaluate("chrome.tabs.create === self.create"))
-    .toBe(true);
-  await expect(status).toHaveCount(0);
+  await expect(status).toHaveText("T3 Code did not open");
+  await expect(field).toHaveValue("Why?");
+  await expect(draft).toHaveCount(0);
 
-  expect(await getDraft(() => draft.dblclick())).toBe(`${about}Why?`);
+  expect(
+    await getDraft(() =>
+      tab.getByRole("button", { name: "Try again" }).dblclick()
+    )
+  ).toBe(`${about}Why?`);
   await tab.bringToFront();
   await expect(status).toHaveText("Opened in T3 Code");
   await expect(draft).toHaveCount(0);

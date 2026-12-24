@@ -140,6 +140,15 @@ export const launchExtension = async ({
         .toBe(text),
     expectPopupClosed: () =>
       expect.poll(() => findPopup(browser)).toBeUndefined(),
+    /** Lets the next tab not open, as while the user drags one. */
+    failNextTab: () =>
+      worker.evaluate(`
+        self.create = chrome.tabs.create;
+        chrome.tabs.create = async () => {
+          chrome.tabs.create = self.create;
+          throw new Error("Tabs cannot be edited right now");
+        };
+      `),
     openPopup: () => openPopup(browser, extensionId),
     /** Presses Alt+P on the page. */
     pressShortcut: async () => {
@@ -158,6 +167,15 @@ export const launchExtension = async ({
       });
     },
     settingsUrl,
+    /** Puts the background script to sleep, as Chrome does after half a minute. */
+    stopWorker: async () => {
+      const { targetInfos } = await browser.send("Target.getTargets");
+      await browser.send("Target.closeTarget", {
+        targetId:
+          targetInfos.find(({ type }) => type === "service_worker")?.targetId ??
+          "",
+      });
+    },
     /** Shows a page at an address, as GitHub would. */
     show: async (address: string, html: string) => {
       await context.route(

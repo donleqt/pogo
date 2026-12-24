@@ -12,6 +12,7 @@ const { positionals, values } = parseArgs({
   options: {
     actions: { type: "string" },
     add: { type: "string" },
+    also: { multiple: true, type: "string" },
     as: { type: "string" },
     ask: { type: "string" },
     click: { type: "string" },
@@ -176,6 +177,34 @@ const findLines = (tab: Page, lines: string) => {
   });
 };
 
+/** Selects code by dragging over it. */
+const dragOver = async (tab: Page, lines: string) => {
+  const [from, to] = findLines(tab, lines);
+  await from?.code.hover({ position: { x: 2, y: 4 } });
+  await tab.mouse.down();
+  const end = await to?.code.boundingBox();
+  if (!end) {
+    throw new Error("The last line is not on the page");
+  }
+  await tab.mouse.move(end.x + end.width - 4, end.y + end.height - 4, {
+    steps: 10,
+  });
+  await tab.mouse.up();
+};
+
+/** Adds the questions of `--also` to the list on the page. */
+const addToList = async (tab: Page) => {
+  for (const [lines, question] of (values.also ?? []).map(splitPair)) {
+    // biome-ignore lint/performance/noAwaitInLoops: one box at a time
+    await dragOver(tab, lines);
+    await tab.getByRole("button", { name: "Ask agent" }).click();
+    await tab.keyboard.type(question);
+    await tab.keyboard.press("Alt+Enter");
+    // The card just added gets the focus. Another one can have the same text.
+    await tab.locator("pogo-questions [role=group]:focus").waitFor();
+  }
+};
+
 /** Selects what the options ask for on the page. */
 const select = async (tab: Page) => {
   if (values.numbers) {
@@ -186,17 +215,7 @@ const select = async (tab: Page) => {
     }
   }
   if (values.lines) {
-    const [from, to] = findLines(tab, values.lines);
-    await from?.code.hover({ position: { x: 2, y: 4 } });
-    await tab.mouse.down();
-    const end = await to?.code.boundingBox();
-    if (!end) {
-      throw new Error("The last line is not on the page");
-    }
-    await tab.mouse.move(end.x + end.width - 4, end.y + end.height - 4, {
-      steps: 10,
-    });
-    await tab.mouse.up();
+    await dragOver(tab, values.lines);
   }
   if (values.text) {
     await tab.getByText(values.text).first().click({ clickCount: 3 });
@@ -245,7 +264,7 @@ const ask = async (tab: Page, question: string) => {
   await tab.keyboard.type(question);
   await capture("asked");
   await tab.keyboard.press("ControlOrMeta+Enter");
-  await tab.getByRole("status").waitFor();
+  await tab.getByText("Opened in T3 Code").waitFor();
   await tab.bringToFront();
   await capture("opened");
 };
@@ -347,7 +366,7 @@ try {
   await welcome?.close();
   mkdirSync(values.out, { recursive: true });
   const extensionId = new URL(worker.url()).host;
-  if (values.on || values.ask) {
+  if (values.on || values.ask || values.also) {
     await turnOn(extensionId);
   }
   await tab.goto(address, { waitUntil: "domcontentloaded" });
@@ -359,6 +378,7 @@ try {
       values.as
     );
   }
+  await addToList(tab);
   await select(tab);
   await tab.screenshot({ path: join(values.out, "page.png") });
   console.log("page:", tab.url());
