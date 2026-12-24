@@ -30,6 +30,8 @@ The popup and the keyboard shortcut join the three. The settings screen (`entryp
 
 Work is tracked in this repo's GitHub Issues.
 
+After opening a pull request, comment `@coderabbitai review` on it. CodeRabbit does not review this repo on its own.
+
 ## Writing docs
 
 - Write only what the reader needs to act. Cut a line if the doc still works
