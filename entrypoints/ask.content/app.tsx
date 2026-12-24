@@ -173,7 +173,8 @@ export const App = ({
 
   /** Whether the box still asks about these lines. */
   const isAsking = useEffectEvent(
-    (about: Selection) => step === "question" && about === selection
+    (about: Selection) =>
+      ctx.isValid && step === "question" && about === selection
   );
 
   /** Shows that the draft opened, unless the user moved on to another question meanwhile. */
@@ -312,7 +313,7 @@ export const App = ({
           setTimeout(done, MAX_WAIT, null);
         }),
       ]);
-      // Closed while it waited.
+      // Closed, or Pogo turned off, while it waited.
       if (!isAsking(selection)) {
         return;
       }

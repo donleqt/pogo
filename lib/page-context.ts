@@ -297,18 +297,21 @@ const findOldPath = (id: string, path: string) =>
  * has drawn on that side, because a lone bracket is the same in many commits.
  */
 const isSameCode = ({ code, ends, isCut, side }: ExactLines) => {
-  const id = side.slice(0, -1);
   const drawn = new Map(
     [
       ...document.querySelectorAll<HTMLTableCellElement>(
-        `table[data-diff-anchor="${id}"] td:is([id^="${side}"], [data-line-anchor^="${side}"])${NOT_HUNK}`
+        `table[data-diff-anchor="${side.slice(0, -1)}"] td:is([id^="${side}"], [data-line-anchor^="${side}"], [data-diff-cell="line-number"][data-diff-side="${side.endsWith("L") ? "left" : "right"}"])${NOT_HUNK}`
       ),
     ].map((cell) => {
-      const line = cell.dataset.lineAnchor
-        ? cell
-        : cell.parentElement?.querySelector(`#${cell.id} ~ .blob-code`);
+      // The newer page names a line that did not change by its new number only, so its old one is read from the numbers.
+      const line = [...(cell.closest("tr")?.cells ?? [])]
+        .slice(cell.cellIndex)
+        .find((next) => next.matches(".blob-code, [data-line-anchor]"));
       return [
-        Number((cell.dataset.lineAnchor ?? cell.id).slice(side.length)),
+        Number(
+          cell.dataset.lineAnchor?.slice(side.length) ??
+            (cell.id.slice(side.length) || cell.dataset.lineNumber)
+        ),
         (line?.querySelector(`${NEWER_TEXT}, .blob-code-inner`) ?? line)
           ?.textContent,
       ] as const;

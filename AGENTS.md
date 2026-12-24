@@ -23,7 +23,7 @@ One switch, `lib/access.ts`, turns on both asking and the count. It is Chrome's 
 - Ask for `activeTab`, `scripting` and `storage` at install, and nothing else. The only optional access is the switch's: `alarms` and `https://github.com/*`, requested when the user turns it on and removed when they turn it off. After a change to the on-page script, check that the built manifest has no `host_permissions` and no `content_scripts`. The privacy section in the README must stay true.
 - Only read GitHub, never write to it. When its answer is not clearly a count for a signed-in user, show no number.
 - When the switch is on, Pogo may run on GitHub pages, read which lines are selected on a pull request, and draw its own button and box there. Once the box is open, it may also read the diff's commits and the file asked about from GitHub. Use `scripting` only for that. Pogo never posts to GitHub, and the code never goes in a message, a link, storage or a log.
-- Name a commit in a message only when every line GitHub has drawn of that file reads the same there. Otherwise link to the pull request.
+- Name a commit in a message only when every line GitHub has drawn of that file, as far as Pogo can read it, reads the same there. Otherwise link to the pull request.
 - Pogo never calls an AI model.
 - UI text shows only what the user acts on: no protocols, endpoints or ids.
 - Build UI from `components`, which shadcn generates. Add one with `pnpm dlx shadcn@latest add <name>` and leave the files as they come.

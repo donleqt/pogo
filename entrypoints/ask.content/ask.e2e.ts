@@ -648,8 +648,8 @@ test("never names a commit where the code is not the same", async () => {
     `${REPO}/pull/123/files`,
     buildChanges(BASE, [FIRST, SECOND, HEAD])
   );
-  const getAbout = async () => {
-    await show(`${FILES}#diff-0bR5`, NEWER_UNIFIED);
+  const getAbout = async (line = "R5") => {
+    await show(`${FILES}#diff-0b${line}`, NEWER_UNIFIED);
     await askButton.click();
     await field.fill("Why?");
     return getDraft(() => tab.keyboard.press("ControlOrMeta+Enter"));
@@ -668,12 +668,20 @@ test("never names a commit where the code is not the same", async () => {
   await answerFile(`${FIRST}/src/after.ts`, NEW_CODE.slice(0, 4));
   expect(await getAbout()).toBe(today);
 
+  // A line that did not change is part of the old side too.
+  await answerFile(`${BASE}/src/before.ts`, ["", "", "", "removed", "other"]);
+  expect(await getAbout("L4")).toBe(
+    `About src/after.ts, old line 4: ${FILES}#diff-0bL4\n\nWhy?`
+  );
+
   // Signed in, GitHub draws only the first 1000 lines of a file.
   const long = [...NEW_CODE, ...Array.from({ length: 1200 }, String)];
   await answerFile(`${HEAD}/src/after.ts`, long, { signedIn: true });
   await show(
     `${FILES}#diff-0bR1100`,
-    NEWER_UNIFIED.replace("R5", "R1100").replace("kept", long[1099] ?? "")
+    NEWER_UNIFIED.replace("R5", "R1100")
+      .replace('right" data-line-number="5"', 'right" data-line-number="1100"')
+      .replace("kept", long[1099] ?? "")
   );
   await askButton.click();
   await field.fill("Why?");
@@ -698,8 +706,16 @@ test("never names a commit where the code is not the same", async () => {
 });
 
 test("waits a moment for the commit, and not after a cancel", async () => {
-  const { answer, askButton, context, field, getDraft, show, tab } =
-    await launch();
+  const {
+    answer,
+    askButton,
+    context,
+    field,
+    getDraft,
+    show,
+    switchAccess,
+    tab,
+  } = await launch();
   const { promise: held, resolve: release } = Promise.withResolvers<void>();
   await answer(`${REPO}/pull/123/files`, buildChanges(BASE, [HEAD]), {
     wait: held,
@@ -720,6 +736,17 @@ test("waits a moment for the commit, and not after a cancel", async () => {
     `About src/after.ts, line 4: ${FILES}#diff-0bR4\n\nAnd this?`
   );
   expect(threads).toHaveLength(1);
+
+  // Turned off while a question waits.
+  await show(`${FILES}#diff-0bR5`, NEWER_UNIFIED);
+  await askButton.click();
+  await field.fill("Too late?");
+  const open = context.pages().length;
+  await tab.keyboard.press("ControlOrMeta+Enter");
+  await switchAccess(false);
+  await expect(field).toHaveCount(0);
+  await tab.waitForTimeout(1000);
+  expect(context.pages()).toHaveLength(open);
   release();
   await context.close();
 });
