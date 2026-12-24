@@ -293,6 +293,16 @@ test("shows and hides the review count", async () => {
   await expectBadge("");
   expect(await hasAccess()).toBe(false);
 
+  // Chrome's own settings can give and take the access while this page is open.
+  await allowGitHub();
+  await toggle.click();
+  await expect(toggle).toBeChecked();
+  await worker.evaluate(
+    `chrome.permissions.remove({ origins: ["https://github.com/*"] })`
+  );
+  await expect(toggle).not.toBeChecked();
+  await expectBadge("");
+
   await context.close();
   github.close();
 });

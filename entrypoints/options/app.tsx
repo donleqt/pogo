@@ -1,7 +1,8 @@
 import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { GripVerticalIcon, PencilIcon, Trash2Icon } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { browser } from "wxt/browser";
 import icon from "@/assets/icon.svg";
 import {
   Sortable,
@@ -45,7 +46,11 @@ import { Switch } from "@/components/ui/switch";
 import { toast } from "@/components/ui/toast";
 import type { Action } from "@/lib/actions";
 import { storedActions } from "@/lib/actions";
-import { turnOffReviewCount, turnOnReviewCount } from "@/lib/review-count";
+import {
+  isReviewCountOn,
+  turnOffReviewCount,
+  turnOnReviewCount,
+} from "@/lib/review-count";
 import type { OpenIn } from "@/lib/thread-bridge";
 import { storedOpenIn } from "@/lib/thread-bridge";
 import { ActionForm } from "./action-form";
@@ -70,6 +75,16 @@ export const App = ({
   const [actions, setActions] = useState(savedActions);
   const [counting, setCounting] = useState(savedCounting);
   const [openIn, setOpenIn] = useState(savedOpenIn);
+  // The switch moves when Chrome gives or removes the access, here or in its own settings.
+  useEffect(() => {
+    const update = async () => setCounting(await isReviewCountOn());
+    browser.permissions.onAdded.addListener(update);
+    browser.permissions.onRemoved.addListener(update);
+    return () => {
+      browser.permissions.onAdded.removeListener(update);
+      browser.permissions.onRemoved.removeListener(update);
+    };
+  }, []);
   const addButton = useRef<HTMLButtonElement>(null);
 
   const save = async (next: Action[]) => {
@@ -234,13 +249,8 @@ export const App = ({
           id="review-count"
           onCheckedChange={async (on) => {
             try {
-              // The switch moves only after the user answers Chrome's prompt.
-              setCounting(on && (await turnOnReviewCount()));
-              if (!on) {
-                await turnOffReviewCount();
-              }
+              await (on ? turnOnReviewCount() : turnOffReviewCount());
             } catch {
-              setCounting(counting);
               showFailure();
             }
           }}
