@@ -167,10 +167,10 @@ const findLines = (tab: Page, lines: string) => {
     // The classic page names a line on its number, the newer one on its code.
     return {
       code: tab.locator(
-        `xpath=//td[@id="${anchor}"]/following-sibling::td[contains(@class, "blob-code")][1] | //td[@data-line-anchor="${anchor}"]`
+        `xpath=//td[@id="${anchor}"]/following-sibling::td[contains(@class, "blob-code")][1] | //td[@data-line-anchor="${anchor}"][not(@data-diff-cell="hunk")]`
       ),
       number: tab.locator(
-        `xpath=//td[@id="${anchor}"] | //td[@data-line-anchor="${anchor}"]/preceding-sibling::td[normalize-space()][1]`
+        `xpath=//td[@id="${anchor}"] | //td[@data-line-anchor="${anchor}"][not(@data-diff-cell="hunk")]/preceding-sibling::td[normalize-space()][1]`
       ),
     };
   });

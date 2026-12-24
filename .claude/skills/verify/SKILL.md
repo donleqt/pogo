@@ -89,8 +89,9 @@ node .claude/skills/verify/drive.ts "https://github.com/microsoft/playwright/pul
 ```
 
 The `prompt` starts with
-`About packages/playwright/src/reporters/perfetto.ts, lines 28-30:` and ends
-with the question.
+`About packages/playwright/src/reporters/perfetto.ts, lines 28-30 at 1c2acd3:`
+and ends with the question. Without `at <commit>`, the link is to the pull
+request: GitHub was slow, refused, or shows other code at that commit.
 
 Signed out, GitHub shows a pull request's files on its classic page only, and a
 commit on the newer one. To test the newer page, open the commit under the pull
@@ -143,6 +144,9 @@ attach it to the pull request; `.output` is ignored by git.
 
 ## Traps
 
+- **GitHub answers 429 after a burst of signed-out requests**, and the message
+  then links to the pull request. Run one or two at a time, and try again after
+  a minute.
 - **Blank lines at the end of a drag are left out**, so the message can name
   fewer lines than you dragged over.
 - **The number must be a pull request's.** GitHub redirects `/pull/<n>` to
@@ -163,6 +167,8 @@ attach it to the pull request; `.output` is ignored by git.
   `--screen-info` with a larger screen.
 - **`popup.html` opened as a tab proves nothing.** It becomes the current tab,
   so it never finds the pull request.
+- **Signed in, the newer page has hashed class names.** Find things by its
+  `data-` attributes, and keep the made-up pages in `test/diff-page.ts` like it.
 - **Lines far away are not on the newer page.** On a large diff it draws only
   what is near, so `--lines` finds nothing further down. Use a small one.
 - **`keyboard.press` never fires the shortcut.** The driver sends a raw key

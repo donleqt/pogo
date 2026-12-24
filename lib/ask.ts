@@ -25,11 +25,9 @@ export interface Draft {
  */
 export type WorkerRequest = Draft | "isOn" | "shortcut";
 
-/** Names the lines and links to them. The code itself never goes in. */
-export const buildQuestion = (
-  { file, lines, link }: Selection,
-  question: string
-) => `About ${file}, ${lines}: ${link}\n\n${question.trim()}`;
+/** Names the lines and links to them, or to both ends when those have a link each. The code itself never goes in. */
+export const buildQuestion = (about: Selection[], question: string) =>
+  `About ${about.map(({ file, lines, link }) => `${file}, ${lines}: ${link}`).join(" to ")}\n\n${question.trim()}`;
 
 const tell = (tabId: number, request: PageRequest) =>
   // Most tabs have no script to answer.

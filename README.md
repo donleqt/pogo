@@ -63,12 +63,15 @@ address and the drafted message, if the action has one. The link goes to T3
 Code's website or, if you choose the desktop app, straight to the app.
 
 If you turn on **Ask agent and review count**, Chrome's prompt says "read and
-change" for GitHub. Pogo then does two things there:
+change" for GitHub. Pogo then does three things there:
 
 - Its script loads on GitHub pages and does nothing outside pull requests. On a
   pull request it reads which lines you select and draws its own button and
   box. The drafted message names the file and the lines, links to them and has
   the question you type, never the code. Pogo never posts to GitHub.
+- While the box is open, it reads from GitHub which commits the diff compares
+  and the file you ask about, to link to the exact commit. The file never leaves
+  the page.
 - It asks GitHub every few minutes, and when you open Pogo, how many pull
   requests wait for your review, using the login your browser already has. The
   number stays in your browser.
