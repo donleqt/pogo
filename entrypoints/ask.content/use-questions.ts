@@ -155,11 +155,11 @@ export const useQuestions = (ctx: ContentScriptContext, page: PullRequest) => {
     list,
     places,
     /** Adds a question or changes a listed one. Says whether it is on the list now. */
-    put: async (question: Question, lookup?: Lookup) => {
+    put: async (type: "add" | "edit", question: Question, lookup?: Lookup) => {
       if (lookup) {
         known.current.set(question.id, lookup.shown);
       }
-      const added = change({ question, type: "put" });
+      const added = change({ question, type });
       if (lookup) {
         lookups.current.set(
           question.id,

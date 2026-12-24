@@ -39,7 +39,7 @@ const getExact = (id: string) => [
 
 const addAll = (questions: Question[], list = NO_QUESTIONS) =>
   questions.reduce<QuestionList>(
-    (all, question) => changeList(all, { question, type: "put" }),
+    (all, question) => changeList(all, { question, type: "add" }),
     list
   );
 
@@ -172,7 +172,7 @@ describe("changeList", () => {
     });
     const saved = changeList(proven, {
       question: build("a", { text: " Why now? " }),
-      type: "put",
+      type: "edit",
     });
     expect(getIds(saved)).toEqual(["a", "b"]);
     expect(saved.questions[0]).toMatchObject({
@@ -186,14 +186,15 @@ describe("changeList", () => {
     const long = build("a", { text: "y".repeat(getRoom([], about)) });
     const list = addAll([long]);
     expect(getIds(list)).toEqual(["a"]);
-    expect(changeList(list, { question: build("b"), type: "put" })).toBe(list);
+    expect(changeList(list, { question: build("b"), type: "add" })).toBe(list);
   });
 
-  it("does not bring back a removed question once its commit is found", () => {
+  it("does not bring back a removed question once its commit is found, or another tab saves it", () => {
     const list = changeList(addAll([build("a"), build("b")]), {
       id: "a",
       type: "remove",
     });
+    expect(changeList(list, { question: build("a"), type: "edit" })).toBe(list);
     expect(
       getIds(changeList(list, { exact: getExact("a"), id: "a", type: "prove" }))
     ).toEqual(["b"]);

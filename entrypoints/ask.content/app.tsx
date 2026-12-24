@@ -51,20 +51,22 @@ const PullRequestQuestions = ({
   const { elements, focusNext, isDark, typing, ...placement } =
     usePlacement(host);
 
+  /** Closes the box of a saved question. Says no when the user typed on, or went on to another question. */
+  const leaveEdit = useEffectEvent((saved: Question | null) => {
+    if (editing === saved) {
+      setEditing(null);
+    }
+    return editing === saved || editing === null;
+  });
+
   /** Closes the box of a listed question and keeps its text. An empty one keeps the old text. Resolves to false when that does not work. */
-  const closeEdit = async () => {
-    const isSaved =
-      !editing?.text.trim() ||
+  const closeEdit = async () =>
+    (!editing?.text.trim() ||
       list.questions.some(
         ({ id, text }) => id === editing.id && text === editing.text.trim()
       ) ||
-      (await questions.put(editing));
-    if (isSaved) {
-      // The user can go on to another question meanwhile.
-      setEditing((current) => (current?.id === editing?.id ? null : current));
-    }
-    return isSaved;
-  };
+      (await questions.put("edit", editing))) &&
+    leaveEdit(editing);
 
   const { findButtonSpot, isPressing, selection, spot, step, ...asking } =
     useNewQuestion({
@@ -207,12 +209,11 @@ const PullRequestQuestions = ({
     }
     const waiting = getWaiting(list);
     const full = isFull(waiting, selection);
-    const add = async () => {
-      const id = await asking.add(selection);
+    const add = () => {
+      const id = crypto.randomUUID();
+      // Set before the wait, so it is forgotten when the user goes on meanwhile.
       focusNext.current = id;
-      // Its card can be there already.
-      place();
-      return id;
+      return asking.add(selection, id);
     };
     return (
       <AskBox

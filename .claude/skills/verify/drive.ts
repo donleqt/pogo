@@ -200,7 +200,8 @@ const addToList = async (tab: Page) => {
     await tab.getByRole("button", { name: "Ask agent" }).click();
     await tab.keyboard.type(question);
     await tab.keyboard.press("Alt+Enter");
-    await tab.getByRole("group").filter({ hasText: question }).waitFor();
+    // The card just added gets the focus. Another one can have the same text.
+    await tab.locator("pogo-questions [role=group]:focus").waitFor();
   }
 };
 

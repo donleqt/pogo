@@ -410,7 +410,7 @@ export const findPosition = ({ link }: Selection) => {
   }
   const row = findCode(link, "first")?.closest("tr");
   const above = [...(row?.closest("table")?.rows ?? [])]
-    .slice(0, (row?.rowIndex ?? 0) + 1)
+    .slice(0, row?.rowIndex ?? 0)
     .flatMap(({ cells }) => [...cells])
     .findLast((cell) =>
       cell.matches(

@@ -75,6 +75,21 @@ const readStored = async ({
 }: Pick<Awaited<ReturnType<typeof launch>>, "worker">) =>
   JSON.stringify(await worker.evaluate("chrome.storage.session.get()"));
 
+/** Keeps the list from changing until the returned function is called. */
+const holdList = async ({
+  worker,
+}: Pick<Awaited<ReturnType<typeof launch>>, "worker">) => {
+  await worker.evaluate(
+    `new Promise((held) => {
+      navigator.locks.request("questions", () => {
+        held();
+        return new Promise((release) => { globalThis.release = release; });
+      });
+    })`
+  );
+  return () => worker.evaluate("globalThis.release()");
+};
+
 /** Reads what is in the rows of a page, with a card by its label. */
 const readRows = (tab: Page) =>
   tab
@@ -418,7 +433,7 @@ for (const [name, html, last, code] of [
 }
 
 test("shares one list between two tabs", async () => {
-  const { add, askButton, bar, button, card, context, getDraft, tab } =
+  const { add, askButton, bar, button, card, context, field, getDraft, tab } =
     await start(CLASSIC_SPLIT);
   await add("new 11", "One?", "line 11");
   const other = await context.newPage();
@@ -443,7 +458,21 @@ test("shares one list between two tabs", async () => {
       await expect(card(lines, page)).toBeVisible();
     }
   }
-  await getDraft(() => button("Draft 3 in T3 Code").click());
+
+  // Saving a question that the other tab removed does not bring it back, and keeps the text.
+  await card("line 12").getByRole("button", { name: "Edit question" }).click();
+  await field.fill("Still?");
+  await card("line 12", other)
+    .getByRole("button", { name: "Remove question" })
+    .click();
+  await expect(card("line 12", other)).toHaveCount(0);
+  await tab.bringToFront();
+  await field.press("Alt+Enter");
+  await expect(field).toHaveValue("Still?");
+  await expect(card("line 12", other)).toHaveCount(0);
+  await button("Cancel").click();
+
+  await getDraft(() => button("Draft 2 in T3 Code").click());
   await expect(
     other.locator("pogo-questions").getByText("Opened in T3 Code")
   ).toBeVisible();
@@ -505,6 +534,48 @@ test("adds at once and drafts without a commit that takes too long", async () =>
   expect(await getDraft(() => button("Draft 3 in T3 Code").click())).toContain(
     `\n3. ${LAST_LINE}\nThree?`
   );
+  await context.close();
+});
+
+test("keeps the commit of a question that starts while another one is added", async () => {
+  const extension = await start(NEWER_UNIFIED);
+  const { answerCommits, card, context, tab, type, waitForExact } = extension;
+  await answerCommits();
+  await type("added", "One?");
+  const release = await holdList(extension);
+  await tab.keyboard.press("Alt+Enter");
+  await type("kept", "Two?");
+  await release();
+  await expect(card("line 4")).toHaveText("One?");
+  await tab.keyboard.press("Alt+Enter");
+  await expect(card("line 5")).toHaveText("Two?");
+  await waitForExact(2);
+  await context.close();
+});
+
+test("keeps what is typed while an edit is saved", async () => {
+  const extension = await start(CLASSIC_SPLIT);
+  const { add, button, card, context, field, getDraft, tab } = extension;
+  await add("new 11", "One?", "line 11");
+  await button("Edit question").click();
+  for (const [keys, text] of [
+    ["Alt+Enter", "Two?"],
+    ["ControlOrMeta+Enter", "Three?"],
+  ] as const) {
+    // biome-ignore lint/performance/noAwaitInLoops: one save at a time
+    await field.fill(text);
+    const release = await holdList(extension);
+    await tab.keyboard.press(keys);
+    await field.fill(`${text} Really?`);
+    await release();
+    await expect.poll(() => readStored(extension)).toContain(`"${text}"`);
+    await expect(field).toHaveValue(`${text} Really?`);
+  }
+  expect(await getDraft(() => tab.keyboard.press("ControlOrMeta+Enter"))).toBe(
+    `About src/first.ts, line 11: ${FILES}#diff-0aR11\n\nThree? Really?`
+  );
+  await tab.bringToFront();
+  await expect(card("line 11")).toHaveText("Three? Really?");
   await context.close();
 });
 

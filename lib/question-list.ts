@@ -22,7 +22,7 @@ export interface QuestionList {
 export type QuestionChange =
   | { type: "clear" | "editAgain" }
   | { exact: Selection[]; id: string; type: "prove" }
-  | { question: Question; type: "put" }
+  | { question: Question; type: "add" | "edit" }
   | { id: string; type: "remove" };
 
 export const NO_QUESTIONS: QuestionList = { isDrafted: false, questions: [] };
@@ -90,9 +90,16 @@ const compareQuestions = (a: Question, b: Question) => {
   return a.position - b.position;
 };
 
-/** Adds a question, or puts it in the place of the one it changes. The list stays as it is when one draft cannot hold them all. */
-const putQuestion = (list: QuestionList, question: Question): QuestionList => {
+/** Adds a question, or puts it in the place of the one it changes. The list stays as it is when that one is gone, or when one draft cannot hold them all. */
+const putQuestion = (
+  list: QuestionList,
+  { question, type }: Extract<QuestionChange, { question: Question }>
+): QuestionList => {
   const old = list.questions.find(({ id }) => id === question.id);
+  // Another tab may have removed it meanwhile.
+  if (type === "edit" && !old) {
+    return list;
+  }
   const kept = old ? list.questions : getWaiting(list);
   const next = {
     ...question,
@@ -119,8 +126,9 @@ export const changeList = (
   change: QuestionChange
 ): QuestionList => {
   switch (change.type) {
-    case "put":
-      return putQuestion(list, change.question);
+    case "add":
+    case "edit":
+      return putQuestion(list, change);
     case "prove":
       return {
         ...list,

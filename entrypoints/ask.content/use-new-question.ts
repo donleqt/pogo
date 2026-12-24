@@ -109,19 +109,25 @@ export const useNewQuestion = ({
 
   return {
     ...button,
-    /** Puts the question on the list. Resolves to its id there, or to nothing when that does not work. */
-    add: async (about: Selection) => {
-      const id = crypto.randomUUID();
+    /** Puts the question on the list. Resolves to false when that does not work. */
+    add: async (about: Selection, id: string) => {
+      const taken = lookup.current;
+      // The user can open the box for other lines before the question is on the list.
+      lookup.current = undefined;
       if (
         await put(
+          "add",
           { about, id, position: findPosition(about), text },
-          lookup.current
+          taken
         )
       ) {
-        lookup.current = undefined;
         leave(about, text);
-        return id;
+        return true;
       }
+      if (isAsking(about)) {
+        lookup.current ??= taken;
+      }
+      return false;
     },
     close,
     /** Drafts only this question. */

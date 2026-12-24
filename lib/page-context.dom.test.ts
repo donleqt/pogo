@@ -270,7 +270,8 @@ describe("findPosition", () => {
       );
       expect(added).toBe(4);
       expect(last).toBe(5);
-      expect(removed).toBeLessThan(5);
+      // Also when both are in one row.
+      expect(removed).toBeLessThan(4);
     }
   );
 });
