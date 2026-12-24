@@ -61,8 +61,14 @@ test("offers a line to try, then stays off when skipped", async () => {
   await welcome.getByRole("button", { name: "Ask agent" }).click();
   await expect(field).toHaveValue("");
 
-  await welcome.getByRole("button", { name: "Skip for now" }).click();
-  await expect.poll(() => welcome.isClosed()).toBe(true);
+  await Promise.all([
+    welcome.waitForEvent("close"),
+    // The page can close before the click reports back.
+    welcome
+      .getByRole("button", { name: "Skip for now" })
+      .click()
+      .catch(() => null),
+  ]);
   await expectBadge("");
   await tab.goto(settingsUrl);
   await expect(

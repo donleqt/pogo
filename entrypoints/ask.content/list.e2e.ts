@@ -285,6 +285,7 @@ Again?
 Three!`);
   await tab.bringToFront();
   await button("Edit questions").click();
+  await expect(button("Draft 2 in T3 Code")).toBeVisible();
   await expect(bar).toBeFocused();
 
   await first.focus();
@@ -553,31 +554,36 @@ test("keeps the commit of a question that starts while another one is added", as
   await context.close();
 });
 
-test("keeps what is typed while an edit is saved", async () => {
-  const extension = await start(CLASSIC_SPLIT);
-  const { add, button, card, context, field, getDraft, tab } = extension;
-  await add("new 11", "One?", "line 11");
-  await button("Edit question").click();
-  for (const [keys, text] of [
-    ["Alt+Enter", "Two?"],
-    ["ControlOrMeta+Enter", "Three?"],
-  ] as const) {
-    // biome-ignore lint/performance/noAwaitInLoops: one save at a time
-    await field.fill(text);
+for (const [name, keys] of [
+  ["saved", "Alt+Enter"],
+  ["drafted", "ControlOrMeta+Enter"],
+] as const) {
+  test(`keeps what is typed while an edit is ${name}`, async () => {
+    const extension = await start(CLASSIC_SPLIT);
+    const { add, button, card, context, field, getDraft, tab } = extension;
+    await add("new 11", "One?", "line 11");
+    await button("Edit question").click();
+    await field.fill("Two?");
     const release = await holdList(extension);
     await tab.keyboard.press(keys);
-    await field.fill(`${text} Really?`);
+    await field.fill("Two? Really?");
     await release();
-    await expect.poll(() => readStored(extension)).toContain(`"${text}"`);
-    await expect(field).toHaveValue(`${text} Really?`);
-  }
-  expect(await getDraft(() => tab.keyboard.press("ControlOrMeta+Enter"))).toBe(
-    `About src/first.ts, line 11: ${FILES}#diff-0aR11\n\nThree? Really?`
-  );
-  await tab.bringToFront();
-  await expect(card("line 11")).toHaveText("Three? Really?");
-  await context.close();
-});
+    await expect.poll(() => readStored(extension)).toContain('"Two?"');
+    await expect(field).toHaveValue("Two? Really?");
+    expect(
+      await getDraft(() =>
+        // The box takes no keys until the save is done, and nothing shows when that is.
+        expect(async () => {
+          await tab.keyboard.press("ControlOrMeta+Enter");
+          await expect(field).toHaveCount(0, { timeout: 500 });
+        }).toPass({ timeout: 5000 })
+      )
+    ).toBe(`About src/first.ts, line 11: ${FILES}#diff-0aR11\n\nTwo? Really?`);
+    await tab.bringToFront();
+    await expect(card("line 11")).toHaveText("Two? Really?");
+    await context.close();
+  });
+}
 
 test("reads a file once for all questions about it", async () => {
   const {
@@ -615,7 +621,7 @@ test("takes the list off the page with the switch, and brings it back", async ()
 });
 
 test("stops at what one draft can hold", async () => {
-  const { askButton, button, context, field, getDraft, tab, type } =
+  const { askButton, button, card, context, field, getDraft, tab, type } =
     await start(CLASSIC_SPLIT);
   await type("new 11", "");
   await field.fill("y".repeat(Number(await field.getAttribute("maxlength"))));
@@ -631,12 +637,14 @@ test("stops at what one draft can hold", async () => {
   ).toHaveLength(8000);
   await tab.bringToFront();
   await button("Done").click();
+  await expect(card("line 11")).toHaveCount(0);
 
   // With some room left, the field takes only what still fits.
   await type("new 11", "");
   const all = Number(await field.getAttribute("maxlength"));
   await field.fill("y".repeat(all - 400));
   await tab.keyboard.press("Alt+Enter");
+  await expect(card("line 11")).toBeVisible();
   await type("new 13", "");
   const room = Number(await field.getAttribute("maxlength"));
   expect(room).toBeGreaterThan(50);
