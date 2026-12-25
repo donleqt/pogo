@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.0](https://github.com/donleqt/pogo/compare/v0.4.1...v0.5.0) (2026-12-25)
+
+
+### Features
+
+* add a question with Enter, draft them all with a second Enter ([#28](https://github.com/donleqt/pogo/issues/28)) ([5453804](https://github.com/donleqt/pogo/commit/545380439e880610b31aed47dec684383626e8c9))
+* show what the agent does on the pull request ([#30](https://github.com/donleqt/pogo/issues/30)) ([f24ebf6](https://github.com/donleqt/pogo/commit/f24ebf6066eb2ca791014ced8770ae64fabb4e0e))
+
 ## [0.4.1](https://github.com/donleqt/pogo/compare/v0.4.0...v0.4.1) (2026-12-25)
 
 
