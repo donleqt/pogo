@@ -253,7 +253,7 @@ test("shows nothing without a connection, a linked thread or T3 Code", async () 
 });
 
 test("gives its corner to the listed questions, with the status on top", async () => {
-  const { askButton, bar, close, composer, field, panel, pill, tab } =
+  const { askButton, bar, close, composer, field, panel, pill, tab, worker } =
     await start({ address: FILES, html: NEWER_UNIFIED });
   await pill.click();
   await expect(panel).toBeVisible();
@@ -271,6 +271,22 @@ test("gives its corner to the listed questions, with the status on top", async (
   await expect(bar).toContainText("Working");
   await expect(panel).toHaveCount(0);
   await expect(pill).toHaveCount(0);
+
+  // An edit that cannot be saved stays open, but has no box on a page without code.
+  await bar.getByRole("button", { name: "Edit question" }).click();
+  await field.fill("Why?");
+  await worker.evaluate(
+    "globalThis.save = chrome.storage.local.set; chrome.storage.local.set = () => Promise.reject(new Error('full'))"
+  );
+  const go = (to: string) =>
+    tab.evaluate((next) => history.pushState(null, "", next), to);
+  await go(PULL_REQUEST);
+  await expect(pill).toHaveText("Agent: Working");
+  await go(FILES);
+  await expect(pill).toHaveCount(0);
+  await expect(field).toHaveValue("Why?");
+  await worker.evaluate("chrome.storage.local.set = globalThis.save");
+  await field.press("Enter");
 
   await bar.getByRole("button", { name: "Remove" }).click();
   await expect(bar).toBeHidden();

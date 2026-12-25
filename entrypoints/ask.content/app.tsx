@@ -323,7 +323,8 @@ const PullRequestQuestions = ({
     step === "button" &&
     !editing;
   const getCornerUse = () => {
-    if (editing || step !== "button") {
+    // An edit that could not be saved stays open on pages without code, where its box is not shown.
+    if (view === "code" && (editing || step !== "button")) {
       return "nothing";
     }
     if (!hasBar) {
