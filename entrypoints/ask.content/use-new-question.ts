@@ -81,24 +81,28 @@ export const useNewQuestion = ({
     (about: Selection) => ctx.isValid && isOpen && about === selection
   );
 
-  /** Closes the box of a question that is on the list now, unless it has another one by now. */
+  /** Closes the box of a question that is on the list now, unless it has another one by now. Says no when the user corrected it meanwhile. */
   const leave = useEffectEvent((about: Selection, added: string) => {
-    if (about === selection) {
-      close();
-      if (text.startsWith(added)) {
+    if (about !== selection) {
+      if (added === text) {
         setText("");
-        if (text !== added) {
-          onTypedOn(text.slice(added.length));
-        }
       }
-    } else if (added === text) {
-      setText("");
+      return true;
     }
+    close();
+    if (!text.startsWith(added)) {
+      return false;
+    }
+    setText("");
+    if (text !== added) {
+      onTypedOn(text.slice(added.length));
+    }
+    return true;
   });
 
   return {
     ...button,
-    /** Puts the question on the list. Resolves to false when that does not work, and leaves the box at `otherwise`. */
+    /** Puts the question on the list. Resolves to false when that does not work, and leaves the box at `otherwise`, or when the user corrected it meanwhile. */
     add: async (about: Selection, otherwise: "failed" | "question") => {
       const taken =
         findPlace(about, lookup.current?.shown) === "changed"
@@ -119,8 +123,7 @@ export const useNewQuestion = ({
           taken
         )
       ) {
-        leave(about, text);
-        return true;
+        return leave(about, text);
       }
       if (isAsking(about)) {
         lookup.current ??= taken;

@@ -21,7 +21,7 @@ export interface ComposerProps {
 export const isTooLong = (note: string, questions: Question[]) =>
   note.trim().length > getNoteRoom(questions);
 
-/** Neither drafts nor takes the focus with the second click of two, because the first was on the box that was here. */
+/** Neither drafts nor takes the focus with the second click of two, because the first was on what was here before. */
 const ignoreSecondClick = (event: MouseEvent) => {
   if (event.detail > 1) {
     event.preventDefault();
@@ -135,7 +135,13 @@ export const Composer = ({
                 <Button
                   aria-label={`Remove question about ${about.lines}`}
                   className="text-muted-foreground"
-                  onClick={() => onRemove(id)}
+                  onClick={({ detail }) => {
+                    // The second click of two is on the next question by then.
+                    if (detail < 2) {
+                      onRemove(id);
+                    }
+                  }}
+                  onMouseDown={ignoreSecondClick}
                   size="icon-xs"
                   title="Remove question"
                   variant="ghost"

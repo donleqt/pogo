@@ -213,6 +213,63 @@ test("drafts the next question too when the one before is still being saved", as
   await context.close();
 });
 
+test("does not draft a question the user takes back while it is being saved", async () => {
+  const extension = await start(CLASSIC_SPLIT);
+  const { askButton, bar, button, composer, context, field, tab, type } =
+    extension;
+  await type("new 11", "One?");
+  const releaseNew = await holdList(extension);
+  await tab.keyboard.press("Enter");
+  await tab.keyboard.press("Enter");
+  await button("Cancel").click();
+  await releaseNew();
+  await expect(composer).toBeVisible();
+  await tab.waitForTimeout(300);
+  expect(context.pages()).toHaveLength(1);
+
+  await bar.getByRole("button", { name: "Edit question" }).click();
+  await field.fill("Won?");
+  const releaseEdit = await holdList(extension);
+  await tab.keyboard.press("Enter");
+  await tab.keyboard.press("Enter");
+  await button("Cancel").click();
+  await releaseEdit();
+  await expect(bar.getByRole("listitem")).toHaveText(["line 11Won?"]);
+  await tab.waitForTimeout(300);
+  expect(context.pages()).toHaveLength(1);
+
+  // A correction comes too late for the list, so it waits in the box.
+  await type("new 12", "Tow?");
+  const releaseTypo = await holdList(extension);
+  await tab.keyboard.press("Enter");
+  await field.fill("Two?");
+  await tab.keyboard.press("Enter");
+  await releaseTypo();
+  await expect(composer).toBeFocused();
+  await tab.waitForTimeout(300);
+  expect(context.pages()).toHaveLength(1);
+  await selectLine(tab, "new 13");
+  await askButton.click();
+  await expect(field).toHaveValue("Two?");
+  await context.close();
+});
+
+test("removes one question with a double click", async () => {
+  const { add, bar, composer, context, tab } = await start(CLASSIC_SPLIT);
+  // As wide as they can be, so the second one takes the exact place of the first.
+  await add("new 11", "One? ".repeat(20), "line 11");
+  await add("new 12", "Two? ".repeat(20), "line 12");
+  const remove = bar.getByRole("button", { name: "Remove question" });
+  await remove.first().click();
+  await expect(remove).toHaveCount(1);
+  await tab.mouse.down({ clickCount: 2 });
+  await tab.mouse.up({ clickCount: 2 });
+  await expect(composer).toBeFocused();
+  await tab.waitForTimeout(300);
+  await expect(remove).toHaveCount(1);
+  await context.close();
+});
+
 test("drafts what is typed while the draft starts", async () => {
   const extension = await start(CLASSIC_SPLIT);
   const { add, context, getDraft, tab } = extension;

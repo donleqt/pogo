@@ -192,6 +192,13 @@ const PullRequestQuestions = ({
     }
   };
 
+  /** Leaves the open question without the draft that waits for its save. */
+  const cancelDraft = () => {
+    if (saving.current) {
+      saving.current.drafts = false;
+    }
+  };
+
   const editQuestion = async (question: Question) => {
     if (await closeEdit()) {
       setEditing(question);
@@ -224,6 +231,7 @@ const PullRequestQuestions = ({
       onChange={(text) => setEditing({ ...question, text })}
       onClose={() => finish(question.id, closeEdit, {})}
       onDone={() => {
+        cancelDraft();
         toField.current = true;
         setEditing(null);
       }}
@@ -261,14 +269,13 @@ const PullRequestQuestions = ({
         }}
         onClose={() => {
           asking.setStep("button");
-          if (saving.current) {
-            saving.current.drafts = false;
-          }
+          cancelDraft();
           toField.current = false;
           typing.current = false;
           selectAgain(selection);
         }}
         onDone={() => {
+          cancelDraft();
           asking.setText("");
           asking.close();
           typing.current = false;
