@@ -466,24 +466,25 @@ test("opens the box from the shortcut when lines are selected", async () => {
   await context.close();
 });
 
+/** Takes the lines off the page, as GitHub does with those far away. Returns a way to bring them back. */
+const scrollAway = async (tab: Page) => {
+  const rows = await tab.locator("tbody").evaluateHandle((body) => {
+    const away = [...body.children].filter(
+      (row) => !row.querySelector("pogo-ask")
+    );
+    body.replaceChildren();
+    return away;
+  });
+  await expect(tab.locator("pogo-ask")).toHaveCount(0);
+  return () =>
+    rows.evaluate((away) =>
+      document.querySelector("tbody")?.replaceChildren(...away)
+    );
+};
+
 test("opens no thread from the shortcut while the lines are scrolled away", async () => {
   const { askButton, context, field, pressShortcut, show, tab } =
     await launch();
-  /** GitHub takes lines far away off the page. Returns a way to bring them back. */
-  const scrollAway = async () => {
-    const rows = await tab.locator("tbody").evaluateHandle((body) => {
-      const away = [...body.children].filter(
-        (row) => !row.querySelector("pogo-ask")
-      );
-      body.replaceChildren();
-      return away;
-    });
-    await expect(tab.locator("pogo-ask")).toHaveCount(0);
-    return () =>
-      rows.evaluate((away) =>
-        document.querySelector("tbody")?.replaceChildren(...away)
-      );
-  };
   const expectNoThread = async () => {
     const opened = context.waitForEvent("page", { timeout: 1000 });
     await Promise.all([
@@ -495,7 +496,7 @@ test("opens no thread from the shortcut while the lines are scrolled away", asyn
   await askButton.click();
   await field.fill("Why?");
   await tab.getByText("Description").click();
-  const scrollBack = await scrollAway();
+  const scrollBack = await scrollAway(tab);
   await expectNoThread();
   await scrollBack();
   await expect(field).toBeFocused();
@@ -504,11 +505,32 @@ test("opens no thread from the shortcut while the lines are scrolled away", asyn
   // Lines that are still selected, without a box.
   await tab.keyboard.press("Escape");
   await expect(askButton).toBeVisible();
-  const scrollBackAgain = await scrollAway();
+  const scrollBackAgain = await scrollAway(tab);
   await expectNoThread();
   await scrollBackAgain();
   await expect(field).toBeFocused();
   await expect(field).toHaveValue("Why?");
+  await context.close();
+});
+
+test("leaves the focus alone when the user types elsewhere before the lines are back", async () => {
+  const { askButton, context, field, pressShortcut, show, tab } =
+    await launch();
+  await show(
+    `${FILES}#diff-0bR4`,
+    `${NEWER_UNIFIED}<textarea aria-label="Comment"></textarea>`
+  );
+  await askButton.click();
+  await field.fill("Why?");
+  const comment = tab.getByRole("textbox", { name: "Comment" });
+  await comment.click();
+  const scrollBack = await scrollAway(tab);
+  await pressShortcut();
+  await comment.pressSequentially("Nice");
+  await scrollBack();
+  await expect(field).toHaveValue("Why?");
+  await expect(comment).toBeFocused();
+  await expect(comment).toHaveValue("Nice");
   await context.close();
 });
 

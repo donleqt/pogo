@@ -489,6 +489,29 @@ test("shares one list between two tabs", async () => {
   await context.close();
 });
 
+test("opens T3 Code from the shortcut on another page after an edit that was not saved", async () => {
+  const { add, button, card, context, field, getDraft, pressShortcut, tab } =
+    await start(CLASSIC_SPLIT);
+  await add("new 11", "One?", "line 11");
+  await button("Edit question").click();
+  await field.fill("Two?");
+  const other = await context.newPage();
+  await other.goto(FILES);
+  await card("line 11", other)
+    .getByRole("button", { name: "Remove question" })
+    .click();
+  await expect(card("line 11", other)).toHaveCount(0);
+  await other.close();
+  await tab.bringToFront();
+  await tab.evaluate((address) => {
+    history.pushState(null, "", address);
+    document.querySelector("table")?.remove();
+  }, `${REPO}/pull/123`);
+  await expect(field).toHaveCount(0);
+  expect(await getDraft(pressShortcut)).toBeNull();
+  await context.close();
+});
+
 test("keeps the list when T3 Code does not open", async () => {
   const { add, bar, button, card, context, failNextTab, getDraft, tab } =
     await start(CLASSIC_SPLIT);

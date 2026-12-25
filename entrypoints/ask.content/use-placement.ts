@@ -23,7 +23,7 @@ export const usePlacement = (host: HTMLElement) => {
   const elements = useRef(new Map<string, HTMLElement>());
   /** What gets the focus as soon as it is on the page, unless the user goes on before that. */
   const focusNext = useRef<string>(undefined);
-  /** Whether the box has the focus, or lost it only because GitHub redrew the lines. */
+  /** Whether the box has the focus, or gets it once its lines are back on the page. */
   const typing = useRef<boolean>(false);
 
   useEffect(() => {
@@ -40,7 +40,10 @@ export const usePlacement = (host: HTMLElement) => {
     );
     addEventListener(
       "keydown",
-      () => {
+      ({ key, target }) => {
+        // Keys go to the body while GitHub redraws the lines. Anywhere else, the user went on without the box.
+        typing.current &&=
+          target === host || (target === document.body && key !== "Tab");
         focusNext.current = undefined;
       },
       listener

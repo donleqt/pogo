@@ -85,8 +85,8 @@ Pogo sends nothing else anywhere.
 
 Pogo keeps your actions and settings in your browser. It also keeps the
 questions on a list there, with their files, line numbers and links but never
-the code, until you press **Done** or Chrome starts again. Its use of
-information follows the Chrome Web Store User Data Policy, including the Limited
-Use requirements.
+the code, until you press **Done** or Chrome starts again. Turning Pogo off at
+`chrome://extensions` ends the list too. Its use of information follows the
+Chrome Web Store User Data Policy, including the Limited Use requirements.
 
 No AI, no analytics, no tracking, no account.

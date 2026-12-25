@@ -10,7 +10,7 @@ import { browser } from "wxt/browser";
 import type { ContentScriptContext } from "wxt/utils/content-script-context";
 import type { PageRequest, WorkerRequest } from "@/lib/ask";
 import type { PullRequest } from "@/lib/page-context";
-import { readPage, selectAgain } from "@/lib/page-context";
+import { readDiffPage, readPage, selectAgain } from "@/lib/page-context";
 import type { Question } from "@/lib/question-list";
 import { getRoom, getWaiting, isFull } from "@/lib/question-list";
 import { AskBox, AskButton, nameDraft } from "./ask-box";
@@ -109,7 +109,8 @@ const PullRequestQuestions = ({
   useLayoutEffect(() => place());
 
   const open = useEffectEvent(() => {
-    if (!(selection || editing)) {
+    // An edit that could not be saved stays open on pages without a diff, where its box has no place.
+    if (!((selection || editing) && readDiffPage(location.href))) {
       return false;
     }
     // The shortcut does not unlock a question that is already drafted.
