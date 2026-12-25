@@ -199,9 +199,9 @@ const addToList = async (tab: Page) => {
     await dragOver(tab, lines);
     await tab.getByRole("button", { name: "Ask agent" }).click();
     await tab.keyboard.type(question);
-    await tab.keyboard.press("Alt+Enter");
-    // The card just added gets the focus. Another one can have the same text.
-    await tab.locator("pogo-questions [role=group]:focus").waitFor();
+    await tab.keyboard.press("Enter");
+    // The question is on the list once its box is gone and the composer has the focus.
+    await tab.locator("pogo-questions textarea:focus").waitFor();
   }
 };
 

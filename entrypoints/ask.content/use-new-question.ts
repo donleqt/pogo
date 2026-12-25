@@ -16,6 +16,7 @@ export const useNewQuestion = ({
   ctx,
   isEditing,
   onSelect,
+  onTypedOn,
   onUpdate,
   page,
   questions: { put },
@@ -24,6 +25,8 @@ export const useNewQuestion = ({
   /** Whether the box of a listed question is open instead. */
   isEditing: boolean;
   onSelect: () => void;
+  /** Takes what the user typed after the question while it was being saved. */
+  onTypedOn: (rest: string) => void;
   onUpdate: () => void;
   page: PullRequest;
   questions: ReturnType<typeof useQuestions>;
@@ -78,24 +81,29 @@ export const useNewQuestion = ({
     (about: Selection) => ctx.isValid && isOpen && about === selection
   );
 
-  /** Closes the box of a question that is on the list now, unless it has another one by now. */
+  /** Closes the box of a question that is on the list now, unless it has another one by now. Says no when the user corrected it meanwhile. */
   const leave = useEffectEvent((about: Selection, added: string) => {
-    if (added === text) {
-      setText("");
+    if (about !== selection) {
+      if (added === text) {
+        setText("");
+      }
+      return true;
     }
-    if (about === selection) {
-      close();
+    close();
+    if (!text.startsWith(added)) {
+      return false;
     }
+    setText("");
+    if (text !== added) {
+      onTypedOn(text.slice(added.length));
+    }
+    return true;
   });
 
   return {
     ...button,
-    /** Puts the question on the list. Resolves to false when that does not work, and leaves the box at `otherwise`. */
-    add: async (
-      about: Selection,
-      id: string,
-      otherwise: "failed" | "question"
-    ) => {
+    /** Puts the question on the list. Resolves to false when that does not work, and leaves the box at `otherwise`, or when the user corrected it meanwhile. */
+    add: async (about: Selection, otherwise: "failed" | "question") => {
       const taken =
         findPlace(about, lookup.current?.shown) === "changed"
           ? // GitHub drew newer code while the box was open. The commit from before does not have it.
@@ -106,12 +114,16 @@ export const useNewQuestion = ({
       if (
         await put(
           "add",
-          { about, id, position: findPosition(about), text },
+          {
+            about,
+            id: crypto.randomUUID(),
+            position: findPosition(about),
+            text,
+          },
           taken
         )
       ) {
-        leave(about, text);
-        return true;
+        return leave(about, text);
       }
       if (isAsking(about)) {
         lookup.current ??= taken;

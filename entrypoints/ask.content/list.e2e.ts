@@ -1,14 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
-import {
-  BASE,
-  FILES,
-  HEAD,
-  launch,
-  NEW_CODE,
-  OLD_CODE,
-  REPO,
-} from "../../test/ask-page";
+import { BASE, FILES, HEAD, NEW_CODE, REPO } from "../../test/ask-page";
 import {
   buildChanges,
   buildFilePage,
@@ -17,83 +9,15 @@ import {
   NEWER_UNIFIED,
   signOut,
 } from "../../test/diff-page";
+import { holdList, readStored, selectLine, start } from "../../test/list-page";
 
 const OLD_LINE = `src/before.ts, old line 4 at aaaaaaa: ${REPO}/blob/${BASE}/src/before.ts#L4`;
-const ADD = /^Add to list/u;
+const ADD = /^Add$/u;
 const DRAFT = /^Draft in T3 Code/u;
 const DRAFT_TWO = /^Draft 2 in T3 Code/u;
 const DRAFT_THREE = /^Draft 3 in T3 Code/u;
 const SAVE = /^Save/u;
 const LAST_LINE = `src/after.ts, line 5 at ddddddd: ${REPO}/blob/${HEAD}/src/after.ts#L5`;
-
-const selectLine = async (tab: Page, line: string) => {
-  // A click on selected text does not select it again.
-  await tab.getByText("Description").click();
-  await tab.getByText(line, { exact: true }).click({ clickCount: 3 });
-};
-
-/** Starts on a page, with ways to ask about its lines. */
-const start = async (html: string, options?: Parameters<typeof launch>[0]) => {
-  const extension = await launch(options);
-  const { answer, answerFile, askButton, card, field, show, tab } = extension;
-  await show(FILES, html);
-  /** Opens the box for a line and types, without sending it. */
-  const type = async (line: string, text: string) => {
-    await selectLine(tab, line);
-    await askButton.click();
-    await field.fill(text);
-  };
-  return {
-    ...extension,
-    /** Lets GitHub name the commits, and show the code the newer page has. */
-    answerCommits: async () => {
-      await answer(`${REPO}/pull/123/files`, buildChanges(BASE, [HEAD]));
-      await answerFile(`${BASE}/src/before.ts`, OLD_CODE);
-      await answerFile(`${HEAD}/src/after.ts`, NEW_CODE);
-    },
-    button: (name: string) => tab.getByRole("button", { exact: true, name }),
-    type,
-    /** Waits until the browser keeps this many exact links. */
-    waitForExact: (count: number) =>
-      expect
-        .poll(
-          async () =>
-            (await readStored(extension)).split('"exact":[').length - 1
-        )
-        .toBe(count),
-    /** Puts a question on the list. */
-    add: async (line: string, text: string, lines: string) => {
-      await type(line, text);
-      await tab.keyboard.press("Alt+Enter");
-      await expect(card(lines)).toBeFocused();
-    },
-  };
-};
-
-/** Everything the browser keeps, on disk and until it closes. */
-const readStored = async ({
-  worker,
-}: Pick<Awaited<ReturnType<typeof launch>>, "worker">) =>
-  JSON.stringify(
-    await worker.evaluate(
-      "Promise.all([chrome.storage.local.get(), chrome.storage.session.get()])"
-    )
-  );
-
-/** Keeps the list from changing until the returned function is called. */
-const holdList = async ({
-  worker,
-}: Pick<Awaited<ReturnType<typeof launch>>, "worker">) => {
-  await worker.evaluate(
-    `new Promise((held) => {
-      navigator.locks.request("questions", () => {
-        held();
-        return new Promise((release) => { globalThis.release = release; });
-      });
-    })`
-  );
-  return () => worker.evaluate("globalThis.release()");
-};
 
 /** Reads what is in the rows of a page, with a card by its label. */
 const readRows = (tab: Page) =>
@@ -115,6 +39,7 @@ test("collects questions over two files and drafts them in the order of the diff
     bar,
     button,
     card,
+    composer,
     context,
     field,
     getDraft,
@@ -135,13 +60,13 @@ test("collects questions over two files and drafts them in the order of the diff
   await type("other new", "Why here?");
   await expect(tab.locator("pogo-ask").getByRole("button")).toHaveText([
     "Cancel",
-    ADD,
     DRAFT,
+    ADD,
   ]);
   await expect(bar).toBeHidden();
-  await tab.keyboard.press("Alt+Enter");
+  await tab.keyboard.press("Enter");
   await expect(field).toHaveCount(0);
-  await expect(card("line 1")).toBeFocused();
+  await expect(composer).toBeFocused();
   await expect(card("line 1")).toHaveText("Why here?");
   await expect(bar.getByRole("status")).toHaveText("1 question");
   await expect(button("Draft in T3 Code")).toBeVisible();
@@ -164,7 +89,7 @@ test("collects questions over two files and drafts them in the order of the diff
 
   await type("old 2", "First?\nReally?");
   await expect(bar).toBeHidden();
-  await expect(tab.locator("pogo-ask").getByRole("button").last()).toHaveText(
+  await expect(tab.locator("pogo-ask").getByRole("button").nth(1)).toHaveText(
     DRAFT_THREE
   );
   expect(
@@ -213,8 +138,18 @@ Why here?`);
 });
 
 test("changes and removes listed questions with the keyboard, and loses no text", async () => {
-  const { add, askButton, bar, button, card, context, field, getDraft, tab } =
-    await start(CLASSIC_SPLIT);
+  const {
+    add,
+    askButton,
+    bar,
+    button,
+    card,
+    composer,
+    context,
+    field,
+    getDraft,
+    tab,
+  } = await start(CLASSIC_SPLIT);
   await add("new 11", "One?", "line 11");
   await add("new 13", "Three?", "line 13");
   const first = card("line 11");
@@ -226,35 +161,34 @@ test("changes and removes listed questions with the keyboard, and loses no text"
     }
   };
 
-  // From the card, Tab goes to its buttons.
-  await first.focus();
-  await press("Tab", "Enter");
+  const edit = first.getByRole("button", { name: "Edit question" });
+  await edit.press("Enter");
   await expect(field).toBeFocused();
   await expect(field).toHaveValue("One?");
   await expect(first).toHaveCount(0);
   await expect(bar).toBeHidden();
   await expect(tab.locator("pogo-ask").getByRole("button")).toHaveText([
     "Cancel",
-    SAVE,
     DRAFT_TWO,
+    SAVE,
   ]);
   await tab.keyboard.type(" Now?");
-  await press("Alt+Enter");
-  await expect(first).toBeFocused();
+  await press("Enter");
+  await expect(composer).toBeFocused();
   await expect(first).toHaveText("One? Now?");
 
   // Cancel drops the change. Escape keeps it, but an empty question keeps the old text.
-  await press("Tab", "Enter");
+  await edit.press("Enter");
   await field.fill("Other");
   await button("Cancel").click();
-  await expect(first).toBeFocused();
+  await expect(composer).toBeFocused();
   await expect(first).toHaveText("One? Now?");
-  await press("Tab", "Enter");
+  await edit.press("Enter");
   await field.fill("");
   await press("Escape");
-  await expect(first).toBeFocused();
+  await expect(composer).toBeFocused();
   await expect(first).toHaveText("One? Now?");
-  await press("Tab", "Enter");
+  await edit.press("Enter");
   await field.fill("Mine?");
   await press("Escape");
   await expect(first).toHaveText("Mine?");
@@ -269,7 +203,7 @@ test("changes and removes listed questions with the keyboard, and loses no text"
   await first.getByRole("button", { name: "Edit question" }).click();
   await expect(last).toHaveText("Three!");
   await expect(field).toHaveValue("Mine?");
-  await press("Alt+Enter");
+  await press("Enter");
   await expect(field).toHaveValue("Half");
   await expect(field).toHaveAttribute("placeholder", "Ask about old line 2");
   await field.focus();
@@ -291,13 +225,12 @@ Three!`);
   await tab.bringToFront();
   await button("Edit questions").click();
   await expect(button("Draft 2 in T3 Code")).toBeVisible();
-  await expect(bar).toBeFocused();
+  await expect(composer).toBeFocused();
 
-  await first.focus();
-  await press("Tab", "Tab", "Enter");
+  await first.getByRole("button", { name: "Remove question" }).press("Enter");
   await expect(first).toHaveCount(0);
-  await expect(last).toBeFocused();
-  await press("Tab", "Tab", "Enter");
+  await expect(composer).toBeFocused();
+  await last.getByRole("button", { name: "Remove question" }).press("Enter");
   await expect(last).toHaveCount(0);
   await expect(bar).toBeHidden();
   await selectLine(tab, "old 2");
@@ -455,8 +388,8 @@ test("shares one list between two tabs", async () => {
   await askButton.click();
   await tab.keyboard.type("Two?");
   await Promise.all([
-    tab.keyboard.press("Alt+Enter"),
-    other.keyboard.press("Alt+Enter"),
+    tab.keyboard.press("Enter"),
+    other.keyboard.press("Enter"),
   ]);
   for (const page of [tab, other]) {
     for (const lines of ["line 11", "line 12", "line 13"]) {
@@ -473,7 +406,7 @@ test("shares one list between two tabs", async () => {
     .click();
   await expect(card("line 12", other)).toHaveCount(0);
   await tab.bringToFront();
-  await field.press("Alt+Enter");
+  await field.press("Enter");
   await expect(field).toHaveValue("Still?");
   await expect(card("line 12", other)).toHaveCount(0);
   await button("Cancel").click();
@@ -572,18 +505,18 @@ test("keeps the commit of a question that starts while another one is added", as
   await answerCommits();
   await type("added", "One?");
   const release = await holdList(extension);
-  await tab.keyboard.press("Alt+Enter");
+  await tab.keyboard.press("Enter");
   await type("kept", "Two?");
   await release();
   await expect(card("line 4")).toHaveText("One?");
-  await tab.keyboard.press("Alt+Enter");
+  await tab.keyboard.press("Enter");
   await expect(card("line 5")).toHaveText("Two?");
   await waitForExact(2);
   await context.close();
 });
 
 for (const [name, keys] of [
-  ["saved", "Alt+Enter"],
+  ["saved", "Enter"],
   ["drafted", "ControlOrMeta+Enter"],
 ] as const) {
   test(`keeps what is typed while an edit is ${name}`, async () => {
@@ -745,13 +678,13 @@ test("stops at what one draft can hold", async () => {
     await start(CLASSIC_SPLIT);
   await type("new 11", "");
   await field.fill("y".repeat(Number(await field.getAttribute("maxlength"))));
-  await tab.keyboard.press("Alt+Enter");
+  await tab.keyboard.press("Enter");
   await selectLine(tab, "new 13");
   await askButton.click();
   await expect(field).toHaveAttribute("placeholder", "This draft is full");
   await tab.keyboard.type("lost");
   await expect(field).toHaveValue("");
-  await expect(tab.getByRole("button", { name: "Add to list" })).toBeDisabled();
+  await expect(tab.getByRole("button", { name: "Add" })).toBeDisabled();
   expect(
     await getDraft(() => tab.keyboard.press("ControlOrMeta+Enter"))
   ).toHaveLength(8000);
@@ -763,7 +696,7 @@ test("stops at what one draft can hold", async () => {
   await type("new 11", "");
   const all = Number(await field.getAttribute("maxlength"));
   await field.fill("y".repeat(all - 400));
-  await tab.keyboard.press("Alt+Enter");
+  await tab.keyboard.press("Enter");
   await expect(card("line 11")).toBeVisible();
   await type("new 13", "");
   const room = Number(await field.getAttribute("maxlength"));

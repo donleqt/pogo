@@ -1,10 +1,12 @@
 import { cn } from "cn";
 import { PencilIcon } from "lucide-react";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import type { QuestionList } from "@/lib/question-list";
+import type { Question, QuestionList } from "@/lib/question-list";
+import { getNoteRoom } from "@/lib/question-list";
 import type { Answer } from "@/lib/t3-code";
-import { nameDraft } from "./ask-box";
+import type { ComposerProps } from "./composer";
+import { Composer, isTooLong, useComposerKeys } from "./composer";
 import { Reply } from "./reply";
 
 const AGENT = {
@@ -14,17 +16,38 @@ const AGENT = {
   working: { dot: "bg-info", text: "Agent is working" },
 };
 
-const getStatus = (
-  { isDrafted, questions: { length } }: QuestionList,
-  isFailed: boolean
-) => {
-  if (isDrafted) {
-    return "Opened in T3 Code";
+/** What keeps the composer from drafting, or from taking more. */
+const getProblem = (questions: Question[], note: string, isFailed: boolean) => {
+  if (questions.length === 0) {
+    return "Ask about some lines to draft this";
+  }
+  if (isTooLong(note, questions)) {
+    return "Not saved, too long for one draft. Shorten it or remove a question.";
   }
   if (isFailed) {
     return "T3 Code did not open";
   }
-  return length === 1 ? "1 question" : `${length} questions`;
+  return note.length < getNoteRoom(questions) ? null : "This draft is full";
+};
+
+/** Says what is wrong. The count is only for screen readers, because the button has it too. */
+const Waiting = ({
+  isFailed,
+  note,
+  questions,
+}: {
+  isFailed: boolean;
+  note: string;
+  questions: Question[];
+}) => {
+  const problem = getProblem(questions, note, isFailed);
+  return problem ? (
+    <span className="px-1 whitespace-normal">{problem}</span>
+  ) : (
+    <span className="sr-only">
+      {questions.length === 1 ? "1 question" : `${questions.length} questions`}
+    </span>
+  );
 };
 
 /** What the agent does. Nothing until the user sent the questions, or when Pogo cannot know. */
@@ -86,25 +109,34 @@ const DraftedButtons = ({
   </div>
 );
 
-/** Drafts the listed questions together, then shows what the agent does with them. Hidden, it stays on the page, so a screen reader says what it shows next. */
+/** Collects the listed questions for one draft, then shows what the agent does with them. Hidden, it stays on the page, so a screen reader says what it shows next. */
 export const QuestionBar = ({
   answer,
   isFailed,
   isShown,
   list,
-  onDraft,
-  ...drafted
-}: {
+  onDone,
+  onEdit,
+  onOpenThread,
+  ...composer
+}: ComposerProps & {
   answer: Answer | null;
   /** Whether the last draft did not open. */
   isFailed: boolean;
   isShown: boolean;
   list: QuestionList;
   onDone: () => void;
-  onDraft: () => void;
   onEdit: () => void;
   onOpenThread: () => void;
 }) => {
+  const bar = useRef<HTMLDivElement>(null);
+  useComposerKeys(bar, composer);
+  useLayoutEffect(() => {
+    if (!isShown) {
+      // Its keys are the page's again.
+      bar.current?.blur();
+    }
+  }, [isShown]);
   /** The draft whose answer is open. The answer to another one never opens by itself. */
   const [opened, setOpened] = useState<number>();
   const agent = getAgent(answer);
@@ -129,31 +161,52 @@ export const QuestionBar = ({
           "outline-none",
           isShown &&
             "bg-popover text-popover-foreground focus-visible:ring-ring/50 pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-xl border p-2 text-sm whitespace-nowrap shadow-lg focus-visible:ring-3",
-          !reply && "pl-3"
+          isShown && !list.isDrafted && "w-full max-w-xl",
+          list.isDrafted && !reply && "pl-3"
         )}
+        ref={bar}
         tabIndex={-1}
       >
         <span
-          className={cn("flex items-center gap-2", reply && "sr-only")}
+          className={cn(
+            "flex items-center gap-2",
+            list.isDrafted
+              ? reply && "sr-only"
+              : "w-full has-[.sr-only]:absolute"
+          )}
           role="status"
         >
           {agent && isShown ? (
             <span className={cn("size-2 rounded-full", agent.dot)} />
           ) : null}
-          {isShown ? (agent?.text ?? getStatus(list, isFailed)) : null}
+          {isShown && list.isDrafted
+            ? (agent?.text ?? "Opened in T3 Code")
+            : null}
+          {isShown && !list.isDrafted ? (
+            <Waiting
+              isFailed={isFailed}
+              note={composer.note}
+              questions={list.questions}
+            />
+          ) : null}
         </span>
         {isShown && list.isDrafted ? (
           <DraftedButtons
             answer={answer}
             isOpen={Boolean(reply)}
+            onDone={onDone}
+            onEdit={onEdit}
+            onOpenThread={onOpenThread}
             onToggle={() => setOpened(reply ? undefined : draft)}
-            {...drafted}
           />
         ) : null}
         {isShown && !list.isDrafted ? (
-          <Button onClick={onDraft} size="sm">
-            {isFailed ? "Try again" : nameDraft(list.questions.length)}
-          </Button>
+          <Composer
+            bar={bar}
+            isFailed={isFailed}
+            questions={list.questions}
+            {...composer}
+          />
         ) : null}
       </div>
     </div>

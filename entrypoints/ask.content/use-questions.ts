@@ -27,6 +27,7 @@ import type {
   QuestionList,
 } from "@/lib/question-list";
 import { NO_QUESTIONS } from "@/lib/question-list";
+import { useNote } from "./use-note";
 
 /** How long a draft waits for exact commits, in milliseconds. */
 const MAX_WAIT = 3000;
@@ -65,6 +66,7 @@ export const useQuestions = (ctx: ContentScriptContext, page: PullRequest) => {
     setIsFailed(false);
     return send({ change: next, page, type: "change" });
   };
+  const note = useNote(list.note ?? "", change);
 
   /** Finds the place of every question again. After a reload, it first reads their code. */
   const check = useEffectEvent(() => {
@@ -141,7 +143,9 @@ export const useQuestions = (ctx: ContentScriptContext, page: PullRequest) => {
         ]);
         // Pogo can be turned off while it waits.
         if (ctx.isValid) {
-          const next = await send({ page, type: "draftList" });
+          const next =
+            (await note.saveNote()) &&
+            (await send({ page, type: "draftList" }));
           setIsFailed(!next);
           if (next) {
             // The next draft does not wait for these.
@@ -155,10 +159,15 @@ export const useQuestions = (ctx: ContentScriptContext, page: PullRequest) => {
     isFailed,
     list,
     places,
+    ...note,
     /** Adds a question or changes a listed one. Says whether it is on the list now. */
     put: async (type: "add" | "edit", question: Question, lookup?: Lookup) => {
       if (lookup) {
         known.current.set(question.id, lookup.shown);
+      }
+      if (type === "add" && list.isDrafted) {
+        // This starts a new list, without what was typed for the old one.
+        note.setNote(null);
       }
       const added = change({ question, type });
       if (lookup) {

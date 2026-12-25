@@ -40,6 +40,8 @@ export const launch = async (start?: Parameters<typeof launchExtension>[0]) => {
     /** A listed question, by its lines. */
     card: (lines: string, page = tab) =>
       page.getByRole("group", { exact: true, name: `Question about ${lines}` }),
+    /** The field under the listed questions. */
+    composer: tab.getByRole("textbox", { name: "Add more" }),
     field: tab.getByRole("textbox", { name: "Ask about" }),
     /** Runs `send`, which acts on the page, and returns the message it drafts. */
     getDraft: async (send: () => Promise<unknown>) => {

@@ -23,11 +23,10 @@ export const QuestionCard = ({
     <div
       aria-label={`Question about ${about.lines}`}
       className={cn(
-        "bg-popover text-popover-foreground focus-visible:ring-ring/50 flex items-start gap-1 rounded-lg border p-3 text-left text-sm whitespace-normal outline-none focus-visible:ring-3",
+        "bg-popover text-popover-foreground flex items-start gap-1 rounded-lg border p-3 text-left text-sm whitespace-normal",
         isDrafted && "opacity-60"
       )}
       role="group"
-      tabIndex={-1}
     >
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         {place === "here" ? null : (

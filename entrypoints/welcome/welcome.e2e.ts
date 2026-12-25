@@ -56,6 +56,13 @@ test("offers a line to try, then stays off when skipped", async () => {
   await welcome.getByRole("button", { name: "Ask agent" }).click();
   await expect(field).toHaveValue("");
   await field.fill("Why null?");
+  await welcome.keyboard.press("Enter");
+  await expect(welcome.getByRole("status")).toHaveText(
+    "On a pull request, Enter again opens this in T3 Code"
+  );
+  await welcome.getByRole("button", { name: "Done" }).click();
+  await welcome.getByRole("button", { name: "Ask agent" }).click();
+  await field.fill("Why null?");
   await welcome.getByRole("button", { name: "Cancel" }).click();
   await expect(field).toHaveCount(0);
   await welcome.getByRole("button", { name: "Ask agent" }).click();
