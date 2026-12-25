@@ -266,12 +266,25 @@ test("does not draft a question the user takes back while it is being saved", as
 });
 
 test("removes one question with a double click", async () => {
-  const { add, bar, composer, context, tab } = await start(CLASSIC_SPLIT);
+  const { add, bar, card, composer, context, tab, type } =
+    await start(CLASSIC_SPLIT);
   // As wide as they can be, so the second one takes the exact place of the first.
   await add("new 11", "One? ".repeat(20), "line 11");
   await add("new 12", "Two? ".repeat(20), "line 12");
   const remove = bar.getByRole("button", { name: "Remove question" });
   await remove.first().click();
+  await expect(remove).toHaveCount(1);
+  await tab.mouse.down({ clickCount: 2 });
+  await tab.mouse.up({ clickCount: 2 });
+  await expect(composer).toBeFocused();
+  await tab.waitForTimeout(300);
+  await expect(remove).toHaveCount(1);
+
+  // The cards of questions about one line are stacked, so the next one moves up. As wide, its button is there too.
+  await type("new 12", "Two? ".repeat(20));
+  await tab.keyboard.press("Enter");
+  await expect(remove).toHaveCount(2);
+  await card("line 12").first().getByRole("button", { name: "Remove" }).click();
   await expect(remove).toHaveCount(1);
   await tab.mouse.down({ clickCount: 2 });
   await tab.mouse.up({ clickCount: 2 });
@@ -325,6 +338,18 @@ test("takes the focus from the bar's buttons while the list is slow to change", 
   await expect(composer).toHaveValue("jk");
   await expect(tab.locator("body")).not.toHaveAttribute("data-heard");
   await release();
+  await expect(bar.getByRole("listitem")).toHaveText(["line 11One?"]);
+  await expect(composer).toBeFocused();
+
+  // A quick third press is on the question that is about to go.
+  await composer.fill("");
+  await add("new 12", "Two?", "line 12");
+  const releaseThird = await holdList(extension);
+  await tab.keyboard.press("Backspace");
+  await tab.keyboard.press("Backspace");
+  await tab.keyboard.press("Backspace");
+  await expect(composer).not.toBeFocused();
+  await releaseThird();
   await expect(bar.getByRole("listitem")).toHaveText(["line 11One?"]);
   await expect(composer).toBeFocused();
 

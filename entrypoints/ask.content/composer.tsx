@@ -1,11 +1,12 @@
-import { CornerDownLeftIcon, XIcon } from "lucide-react";
-import type { MouseEvent, RefObject } from "react";
-import { useEffect, useEffectEvent, useLayoutEffect } from "react";
+import { CornerDownLeftIcon } from "lucide-react";
+import type { RefObject } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import type { Question } from "@/lib/question-list";
 import { getNoteRoom } from "@/lib/question-list";
 import { nameDraft } from "./ask-box";
+import { ignoreSecondClick, RemoveButton } from "./remove-button";
 import { useKeys } from "./use-keys";
 
 export interface ComposerProps {
@@ -20,13 +21,6 @@ export interface ComposerProps {
 /** Whether one draft cannot hold the note, as when another tab added a question meanwhile. */
 export const isTooLong = (note: string, questions: Question[]) =>
   note.trim().length > getNoteRoom(questions);
-
-/** Neither drafts nor takes the focus with the second click of two, because the first was on what was here before. */
-const ignoreSecondClick = (event: MouseEvent) => {
-  if (event.detail > 1) {
-    event.preventDefault();
-  }
-};
 
 /** Handles the keys of the composer. Call it in what is there before it, because the element around both stops every key. */
 export const useComposerKeys = (
@@ -68,6 +62,54 @@ export const useComposerKeys = (
       }
     }
   );
+
+/** One listed question. */
+const Chip = ({
+  onEdit,
+  onRemove,
+  question: { about, id, text },
+}: {
+  onEdit: () => void;
+  onRemove: () => void;
+  question: Question;
+}) => {
+  const chip = useRef<HTMLLIElement>(null);
+  useLayoutEffect(() => {
+    const element = chip.current;
+    return () => {
+      // Keys would go to the page when it goes away with the focus.
+      if (element?.querySelector(":focus")) {
+        element
+          .closest("form")
+          ?.querySelector("textarea")
+          ?.focus({ preventScroll: true });
+      }
+    };
+  }, []);
+  return (
+    <li
+      className="bg-muted flex max-w-full rounded-md sm:max-w-60"
+      data-id={id}
+      ref={chip}
+    >
+      <Button
+        aria-label={`Edit question about ${about.lines}: ${text}`}
+        className="min-w-0 shrink"
+        onClick={onEdit}
+        size="xs"
+        title={`${about.file}, ${about.lines}\n${text}`}
+        variant="ghost"
+      >
+        {about.lines}
+        <span className="truncate font-normal">{text}</span>
+      </Button>
+      <RemoveButton
+        label={`Remove question about ${about.lines}`}
+        onRemove={onRemove}
+      />
+    </li>
+  );
+};
 
 /** Collects the questions and a note for all of them, for one draft. */
 export const Composer = ({
@@ -113,44 +155,14 @@ export const Composer = ({
           aria-label="Questions"
           className="flex max-h-16 flex-wrap gap-1 overflow-y-auto"
         >
-          {questions.map((question) => {
-            const { about, id, text } = question;
-            return (
-              <li
-                className="bg-muted flex max-w-full rounded-md sm:max-w-60"
-                data-id={id}
-                key={id}
-              >
-                <Button
-                  aria-label={`Edit question about ${about.lines}: ${text}`}
-                  className="min-w-0 shrink"
-                  onClick={() => onEditQuestion(question)}
-                  size="xs"
-                  title={`${about.file}, ${about.lines}\n${text}`}
-                  variant="ghost"
-                >
-                  {about.lines}
-                  <span className="truncate font-normal">{text}</span>
-                </Button>
-                <Button
-                  aria-label={`Remove question about ${about.lines}`}
-                  className="text-muted-foreground"
-                  onClick={({ detail }) => {
-                    // The second click of two is on the next question by then.
-                    if (detail < 2) {
-                      onRemove(id);
-                    }
-                  }}
-                  onMouseDown={ignoreSecondClick}
-                  size="icon-xs"
-                  title="Remove question"
-                  variant="ghost"
-                >
-                  <XIcon />
-                </Button>
-              </li>
-            );
-          })}
+          {questions.map((question) => (
+            <Chip
+              key={question.id}
+              onEdit={() => onEditQuestion(question)}
+              onRemove={() => onRemove(question.id)}
+              question={question}
+            />
+          ))}
         </ol>
       ) : null}
       <div className="flex flex-wrap items-end justify-end gap-2">

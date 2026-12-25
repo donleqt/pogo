@@ -1,8 +1,9 @@
 import { cn } from "cn";
-import { PencilIcon, XIcon } from "lucide-react";
+import { PencilIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { Place } from "@/lib/page-context";
 import type { Question } from "@/lib/question-list";
+import { RemoveButton } from "./remove-button";
 
 /** Shows a listed question. Away from its lines, it names them. */
 export const QuestionCard = ({
@@ -62,16 +63,7 @@ export const QuestionCard = ({
           >
             <PencilIcon />
           </Button>
-          <Button
-            aria-label="Remove question"
-            className="text-muted-foreground"
-            onClick={onRemove}
-            size="icon-xs"
-            title="Remove question"
-            variant="ghost"
-          >
-            <XIcon />
-          </Button>
+          <RemoveButton label="Remove question" onRemove={onRemove} />
         </>
       )}
     </div>
