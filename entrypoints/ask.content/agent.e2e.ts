@@ -68,6 +68,23 @@ const start = async ({
   };
 };
 
+/** Lets a draft open, but Pogo hears that it did only after the function it returns. */
+const holdDraft = async ({
+  worker,
+}: Pick<Awaited<ReturnType<typeof start>>, "worker">) => {
+  await worker.evaluate(`{
+    const { create } = chrome.tabs;
+    const held = new Promise((release) => { globalThis.release = release; });
+    chrome.tabs.create = async (tab) => {
+      const opened = await create.call(chrome.tabs, tab);
+      await held;
+      chrome.tabs.create = create;
+      return opened;
+    };
+  }`);
+  return () => worker.evaluate("globalThis.release()");
+};
+
 test("shows what the agent does on every page of the pull request", async () => {
   const { close, pill, readAgain, show, t3Code, tab } = await start();
   await expect(pill).toHaveText("Agent: Working");
@@ -263,18 +280,19 @@ test("gives its corner to the listed questions, with the status on top", async (
 });
 
 test("shows text typed after the draft opened, and gives it back", async () => {
+  const extension = await start({ address: FILES, html: NEWER_UNIFIED });
   const { askButton, bar, close, composer, field, getDraft, t3Code, tab } =
-    await start({ address: FILES, html: NEWER_UNIFIED });
+    extension;
   await tab.getByText("added", { exact: true }).click({ clickCount: 3 });
   await askButton.click();
   await field.fill("Why add?");
   await tab.keyboard.press("Enter");
   await composer.fill("Be short.");
-  const message = await getDraft(async () => {
-    await tab.keyboard.press("Enter");
-    // Before the draft is there, the composer still takes text.
-    await tab.keyboard.insertText(" In Dutch.");
-  });
+  const release = await holdDraft(extension);
+  const message = await getDraft(() => tab.keyboard.press("Enter"));
+  // Until the page hears of the draft, the composer still takes text.
+  await tab.keyboard.insertText(" In Dutch.");
+  await release();
   expect(message).toContain("Be short.");
   t3Code.send(message ?? "");
   expect(message).not.toContain("Dutch");
@@ -286,6 +304,7 @@ test("shows text typed after the draft opened, and gives it back", async () => {
 });
 
 test("clears with Done only the draft it shows", async () => {
+  const extension = await start({ address: FILES, html: NEWER_UNIFIED });
   const {
     askButton,
     bar,
@@ -296,16 +315,16 @@ test("clears with Done only the draft it shows", async () => {
     getDraft,
     tab,
     worker,
-  } = await start({ address: FILES, html: NEWER_UNIFIED });
+  } = extension;
   await tab.getByText("added", { exact: true }).click({ clickCount: 3 });
   await askButton.click();
   await field.fill("Why add?");
   await tab.keyboard.press("Enter");
   await expect(composer).toBeFocused();
-  await getDraft(async () => {
-    await tab.keyboard.press("Enter");
-    await tab.keyboard.insertText("In Dutch.");
-  });
+  const release = await holdDraft(extension);
+  await getDraft(() => tab.keyboard.press("Enter"));
+  await tab.keyboard.insertText("In Dutch.");
+  await release();
   await expect(bar).toContainText("Not in the draft: In Dutch.");
   // Until that is saved.
   await tab.waitForTimeout(700);
