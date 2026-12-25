@@ -148,7 +148,8 @@ export const startT3Code = async () => {
     const name = `${request.method} ${request.url}`;
     t3Code.requests.push(name);
     const answer = answers.get(name);
-    const [status, body] = answer ? await answer(request) : [404, {}];
+    const [status, body] =
+      typeof answer === "function" ? await answer(request) : [404, {}];
     response.setHeader("content-type", "application/json");
     response.writeHead(status).end(JSON.stringify(body));
   });
@@ -160,9 +161,10 @@ export const startT3Code = async () => {
       socket.send(
         JSON.stringify({
           _tag: "Exit",
-          exit: query
-            ? { _tag: "Success", value: query(payload as never) }
-            : { _tag: "Failure" },
+          exit:
+            typeof query === "function"
+              ? { _tag: "Success", value: query(payload as never) }
+              : { _tag: "Failure" },
           requestId: id,
         })
       );
