@@ -150,7 +150,8 @@ export const useReply = (
           type: "reply",
         } satisfies WorkerRequest)
         .catch(() => null);
-      if (!signal.aborted) {
+      // A later request can have the answer by now.
+      if (!(signal.aborted || isLoaded())) {
         setLoaded({ reply, runId: wanted });
       }
     };

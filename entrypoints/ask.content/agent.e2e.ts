@@ -187,6 +187,33 @@ test("loads no answer for a tab that nobody looks at", async () => {
   await close();
 });
 
+test("keeps the answer when an older request for it fails", async () => {
+  const { answer, close, pill, readAgain, runBesidePogo, setHidden, t3Code } =
+    await start();
+  t3Code.finish("I added 4 tests.");
+  await readAgain();
+  await expect(pill).toContainText("Answered");
+  // As when the computer sleeps during the first request.
+  await runBesidePogo(`
+    const { sendMessage } = chrome.runtime;
+    chrome.runtime.sendMessage = (request) => {
+      if (request.type !== "reply") {
+        return sendMessage.call(chrome.runtime, request);
+      }
+      chrome.runtime.sendMessage = sendMessage;
+      return new Promise((_, fail) => { globalThis.fail = fail; });
+    };
+  `);
+  await pill.click();
+  await setHidden(true);
+  await setHidden(false);
+  await expect(answer).toHaveText("I added 4 tests.");
+  await runBesidePogo("globalThis.fail(new Error('asleep'));");
+  await setHidden(true);
+  await expect(answer).toHaveText("I added 4 tests.");
+  await close();
+});
+
 test("offers the user's own first actions, but not while the agent waits", async () => {
   const {
     close,
