@@ -151,6 +151,25 @@ test("never shows a half-finished message as the last answer", async () => {
   await close();
 });
 
+test("loads no answer for a tab that nobody looks at", async () => {
+  const { answer, close, panel, pill, readAgain, setHidden, t3Code, tab } =
+    await start();
+  await pill.click();
+  const { promise, resolve } = Promise.withResolvers<void>();
+  t3Code.wait = promise;
+  t3Code.finish("I added 4 tests.");
+  // The user leaves while Pogo looks.
+  await readAgain();
+  await setHidden(true);
+  resolve();
+  await expect(panel).toContainText("Answered");
+  await tab.waitForTimeout(500);
+  expect(t3Code.requests.join()).not.toContain("/bounded");
+  await setHidden(false);
+  await expect(answer).toHaveText("I added 4 tests.");
+  await close();
+});
+
 test("offers the user's own first actions, but not while the agent waits", async () => {
   const {
     close,

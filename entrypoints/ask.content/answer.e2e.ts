@@ -298,27 +298,15 @@ test("asks T3 Code nothing without a connection or someone who looks", async () 
     close,
     connect,
     message,
+    runBesidePogo,
+    setHidden,
     settingsUrl,
     context,
     status,
     t3Code,
     tab,
-    worker,
   } = await start({ isConnected: false });
   const pill = tab.getByRole("button", { name: "Agent:" });
-  /** Runs code where Pogo's script on the page runs. */
-  const runBesidePogo = (code: string) =>
-    worker.evaluate(`
-      chrome.tabs.query({ url: "https://github.com/*" }).then(([{ id }]) =>
-        chrome.scripting.executeScript({ func: async () => { ${code} }, target: { tabId: id } })
-      )
-    `);
-  /** Stands in for another tab in front, which Playwright does not let the page notice. */
-  const setHidden = (isHidden: boolean) =>
-    runBesidePogo(`
-      Object.defineProperty(document, "hidden", { configurable: true, value: ${isHidden} });
-      document.dispatchEvent(new Event("visibilitychange"));
-    `);
   t3Code.send(message);
   await tab.waitForTimeout(3500);
   await expect(status).toHaveText("Opened in T3 Code");

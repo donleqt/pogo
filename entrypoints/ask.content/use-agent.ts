@@ -134,22 +134,29 @@ export const useReply = (
     () => loaded?.runId === wanted && loaded?.reply
   );
   useEffect(() => {
-    if (!wanted || isLoaded()) {
+    if (!wanted) {
       return;
     }
     const controller = new AbortController();
-    browser.runtime
-      .sendMessage({
-        page,
-        runId: wanted,
-        type: "reply",
-      } satisfies WorkerRequest)
-      .catch(() => null)
-      .then((reply: string | null) => {
-        if (!controller.signal.aborted) {
-          setLoaded({ reply, runId: wanted });
-        }
-      });
+    const { signal } = controller;
+    const load = async () => {
+      if (document.hidden || isLoaded()) {
+        return;
+      }
+      const reply: string | null = await browser.runtime
+        .sendMessage({
+          page,
+          runId: wanted,
+          type: "reply",
+        } satisfies WorkerRequest)
+        .catch(() => null);
+      if (!signal.aborted) {
+        setLoaded({ reply, runId: wanted });
+      }
+    };
+    load();
+    // The agent can be done just after the user went to another tab.
+    document.addEventListener("visibilitychange", load, { signal });
     return () => controller.abort();
   }, [page, wanted]);
   return loaded;
