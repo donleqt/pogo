@@ -21,7 +21,7 @@ Jump from the pull request you're looking at to the agent thread that owns it.
 
 ## Demo
 
-https://github.com/user-attachments/assets/b5dd640a-376c-4ba6-a3de-523ff5dee38e
+https://github.com/user-attachments/assets/9a236439-a5ac-48ad-ab1c-12ab7c570050
 
 ## Install
 
@@ -86,8 +86,9 @@ Pogo sends nothing else anywhere.
 Pogo keeps your actions and settings in your browser. It also keeps the
 questions on a list there, with their files, line numbers and links but never
 the code, until you press **Done** or Chrome starts again. Turning Pogo off at
-`chrome://extensions` ends the list too, unless Pogo is updated before you turn
-it on again. Its use of information follows the Chrome Web Store User Data
-Policy, including the Limited Use requirements.
+`chrome://extensions` ends the list too. If Chrome updates Pogo before you load
+a pull request again, the list may stay until you press **Done** or Chrome next
+starts with Pogo on. Pogo's use of information follows the Chrome Web Store User
+Data Policy, including the Limited Use requirements.
 
 No AI, no analytics, no tracking, no account.

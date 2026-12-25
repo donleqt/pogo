@@ -14,7 +14,7 @@ The popup and the keyboard shortcut join the three. The settings screen (`entryp
 
 `entrypoints/ask.content` draws the "Ask agent" button at the selected lines on GitHub, its box and the listed questions under them, and the bar that drafts the list, each inside a shadow root. `lib/page-context.ts` reads the lines and finds their place on the page, and `spot.ts` puts the button next to the pointer. The background script passes the question to the thread bridge. `lib/ask.ts` adds the script to GitHub's pages and takes it away. The script names no `matches` of its own, because WXT turns them into access at install.
 
-`lib/question-list.ts` holds the rules of the list and its message. Only the background script writes the list, through `lib/ask.ts` and one change at a time, so two tabs never lose each other's questions. The lists are in `storage.local`, so an update of Pogo keeps them, one per pull request, until the user presses Done or Chrome starts again. Turning Pogo off at `chrome://extensions` ends them too, unless it is updated before it is on again.
+`lib/question-list.ts` holds the rules of the list and its message. Only the background script writes the list, through `lib/ask.ts` and one change at a time, so two tabs never lose each other's questions. The lists are in `storage.local`, so an update of Pogo keeps them, one per pull request, until the user presses Done or Chrome starts again. Turning Pogo off at `chrome://extensions` ends them too. An update before a pull request is loaded again can keep them until Done or the next start with Pogo on.
 
 `lib/review-count.ts` puts the number of waiting reviews on the icon. `lib/page-context.ts` reads it from GitHub.
 
