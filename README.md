@@ -38,7 +38,7 @@ To run a release by hand instead:
 
 ## Actions
 
-- **Ask agent**, on the page: drafts your question with the file, the lines and a link. Drag over code in the diff or click a line number, then click the **Ask agent** button that appears there. Turn it on in the popup or the settings. Your question stays under its lines until you press **Done**.
+- **Ask agent**, on the page: drafts your question with the file, the lines and a link. Drag over code in the diff or click a line number, then click the **Ask agent** button that appears there. Turn it on in the popup or the settings. Your question stays under its lines until you press **Done** or ask the next one.
 - **Add to list**, in the same box: keeps the question while you read on, then drafts all of them in one message.
 - **Open thread**: opens the thread without a message.
 - **Babysit**: asks the thread to look after the pull request until it is ready to merge.
@@ -104,10 +104,11 @@ Pogo sends nothing else anywhere.
 
 Pogo keeps your actions and settings in your browser. It also keeps the
 questions you draft or add to a list there, with their files, line numbers and
-links but never the code, until you press **Done** or Chrome starts again.
-Turning Pogo off at `chrome://extensions` ends the list too. If Chrome updates
-Pogo before you load a pull request again, the list may stay until you press
-**Done** or Chrome next starts with Pogo on. Pogo's use of information follows
-the Chrome Web Store User Data Policy, including the Limited Use requirements.
+links but never the code, until you press **Done** or Chrome starts again. Once
+they are drafted, your next question replaces them. Turning Pogo off at
+`chrome://extensions` ends the list too. If Chrome updates Pogo before you load
+a pull request again, the list may stay until you press **Done** or Chrome next
+starts with Pogo on. Pogo's use of information follows the Chrome Web Store
+User Data Policy, including the Limited Use requirements.
 
 No AI, no analytics, no tracking, no account.
