@@ -155,6 +155,29 @@ export const launchExtension = async ({
         };
       `),
     /**
+     * Lets the tab hear nothing until it is released, like one that Chrome froze.
+     * Chrome freezes no tab here, because Playwright keeps them all visible.
+     */
+    holdTab: async () => {
+      const held = Promise.withResolvers<null>();
+      await tab.route("**/held", async (route) => {
+        await held.promise;
+        await route.fulfill({ body: "" });
+      });
+      const asked = tab.waitForRequest("**/held");
+      // The page stands still until this is answered.
+      const released = tab.evaluate(() => {
+        const request = new XMLHttpRequest();
+        request.open("GET", "/held", false);
+        request.send();
+      });
+      await asked;
+      return () => {
+        held.resolve(null);
+        return released;
+      };
+    },
+    /**
      * Holds Pogo while the switch turns on, just before or after Chrome starts to
      * add the script to new pages. `reached` waits for that point, and `release`
      * goes on.
@@ -204,6 +227,15 @@ export const launchExtension = async ({
       await settings.close();
     },
     settingsUrl,
+    /** Waits until Pogo has told the open tabs about the switch, which a held one hears later. */
+    expectTabsTold: (on: boolean) =>
+      expect
+        .poll(() =>
+          worker.evaluate(
+            `navigator.locks.request("ask", async () => (await chrome.scripting.getRegisteredContentScripts()).length)`
+          )
+        )
+        .toBe(on ? 1 : 0),
     /** Puts the background script to sleep, as Chrome does after half a minute. */
     stopWorker: async () => {
       const { targetInfos } = await browser.send("Target.getTargets");
