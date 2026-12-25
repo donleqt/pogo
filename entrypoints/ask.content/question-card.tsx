@@ -33,7 +33,7 @@ export const QuestionCard = ({
         {place === "here" ? null : (
           <p className="text-muted-foreground flex flex-wrap gap-x-2 text-xs">
             {place === "changed"
-              ? `Asked on an earlier version, ${about.lines}`
+              ? `Asked on another version, ${about.lines}`
               : `Asked about ${about.lines}`}
             {exact ? (
               <a

@@ -125,14 +125,17 @@ export const useSelection = ({
       },
       listener
     );
-    addEventListener(
-      "pointercancel",
-      () => {
-        pressed.current = null;
-        readAgain();
-      },
-      listener
-    );
+    // The browser's own menu takes the rest of a click, so no "pointerup" follows.
+    for (const type of ["contextmenu", "pointercancel"]) {
+      addEventListener(
+        type,
+        () => {
+          pressed.current = null;
+          readAgain();
+        },
+        listener
+      );
+    }
     addEventListener(
       "keydown",
       () => {

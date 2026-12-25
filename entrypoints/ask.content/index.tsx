@@ -7,6 +7,7 @@ import { ASKED } from "@/lib/page-context";
 import { App } from "./app";
 import css from "./style.css?inline";
 import { MARK } from "./use-placement";
+import { readShortcut } from "./use-shortcut";
 
 /** What the page does to its own lines. None of it is meant for what happens in Pogo's elements. */
 const PAGE_EVENTS = [
@@ -60,10 +61,7 @@ export default defineContentScript({
       );
     });
 
-    // The page cannot read it. Without an answer the button only lacks the hint.
-    const shortcut: string | undefined = await browser.runtime
-      .sendMessage("shortcut" satisfies WorkerRequest)
-      .catch(() => undefined);
+    const shortcut = await readShortcut();
     const ui = await createShadowRootUi(ctx, {
       anchor: "body",
       // It goes under the selected lines once there are some.

@@ -20,6 +20,7 @@ import { QuestionCard } from "./question-card";
 import { useNewQuestion } from "./use-new-question";
 import { BAR, usePlacement } from "./use-placement";
 import { useQuestions } from "./use-questions";
+import { useShortcut } from "./use-shortcut";
 
 const STATUS = {
   failed: "T3 Code did not open",
@@ -108,13 +109,15 @@ const PullRequestQuestions = ({
   useLayoutEffect(() => place());
 
   const open = useEffectEvent(() => {
-    if (!((selection || editing) && host.isConnected)) {
+    if (!(selection || editing)) {
       return false;
     }
     // The shortcut does not unlock a question that is already drafted.
     if (step === "button" && !editing) {
       asking.setStep("question");
     }
+    // Off the page while its lines are scrolled away, the box gets the focus once they are back.
+    typing.current = true;
     host.shadowRoot?.querySelector("textarea")?.focus();
     return true;
   });
@@ -342,7 +345,8 @@ const PullRequestQuestions = ({
 };
 
 /** Starts over on every pull request, and keeps a half-written question while the user looks at other pages in between. */
-export const App = (props: Props) => {
+export const App = ({ shortcut: saved, ...props }: Props) => {
+  const shortcut = useShortcut(props.ctx, saved);
   const [page, setPage] = useState(() => readPage(location.href));
   useEffect(() => {
     const controller = new AbortController();
@@ -359,6 +363,11 @@ export const App = (props: Props) => {
     return () => controller.abort();
   }, []);
   return page ? (
-    <PullRequestQuestions key={page.url} page={page} {...props} />
+    <PullRequestQuestions
+      key={page.url}
+      page={page}
+      shortcut={shortcut}
+      {...props}
+    />
   ) : null;
 };

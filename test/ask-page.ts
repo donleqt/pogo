@@ -18,8 +18,8 @@ export const NEW_CODE = ["one", "two", "three", "added", "kept"];
 const LINK = "https://app.t3.codes/new?pr=octo-org/hello-world/123";
 
 /** Starts the browser with the switch on. */
-export const launch = async () => {
-  const extension = await launchExtension();
+export const launch = async (start?: Parameters<typeof launchExtension>[0]) => {
+  const extension = await launchExtension(start);
   await extension.switchAccess(true);
   const { context, tab } = extension;
   return {

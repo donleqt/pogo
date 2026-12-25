@@ -308,8 +308,7 @@ test("puts the button where the pointer let go", async () => {
 });
 
 test("shows the shortcut that is set", async () => {
-  const { askButton, clearShortcut, context, show, tab, worker } =
-    await launch();
+  const { askButton, context, setShortcut, show, tab, worker } = await launch();
   await show(`${FILES}#diff-0bR4`, NEWER_UNIFIED);
   await expect(askButton).toHaveText(
     `Ask agent${await worker.evaluate(
@@ -317,8 +316,17 @@ test("shows the shortcut that is set", async () => {
     )}`
   );
   await expect(askButton.locator("kbd")).toContainText("P");
-  await clearShortcut();
-  await tab.reload();
+
+  // Playwright lets every tab think it is the one in front.
+  await (await context.newCDPSession(tab)).send(
+    "Emulation.setFocusEmulationEnabled",
+    { enabled: false }
+  );
+  await setShortcut("Alt+K");
+  await tab.bringToFront();
+  await expect(askButton.locator("kbd")).toContainText("K");
+  await setShortcut("");
+  await tab.bringToFront();
   await expect(askButton).toHaveText("Ask agent");
   await context.close();
 });
@@ -455,6 +463,65 @@ test("opens the box from the shortcut when lines are selected", async () => {
 
   await show(FILES, NEWER_UNIFIED);
   expect(await getDraft(pressShortcut)).toBeNull();
+  await context.close();
+});
+
+test("opens no thread from the shortcut while the lines are scrolled away", async () => {
+  const { askButton, context, field, pressShortcut, show, tab } =
+    await launch();
+  /** GitHub takes lines far away off the page. Returns a way to bring them back. */
+  const scrollAway = async () => {
+    const rows = await tab.locator("tbody").evaluateHandle((body) => {
+      const away = [...body.children].filter(
+        (row) => !row.querySelector("pogo-ask")
+      );
+      body.replaceChildren();
+      return away;
+    });
+    await expect(tab.locator("pogo-ask")).toHaveCount(0);
+    return () =>
+      rows.evaluate((away) =>
+        document.querySelector("tbody")?.replaceChildren(...away)
+      );
+  };
+  const expectNoThread = async () => {
+    const opened = context.waitForEvent("page", { timeout: 1000 });
+    await Promise.all([
+      expect(opened).rejects.toThrow("Timeout"),
+      pressShortcut(),
+    ]);
+  };
+  await show(`${FILES}#diff-0bR4`, NEWER_UNIFIED);
+  await askButton.click();
+  await field.fill("Why?");
+  await tab.getByText("Description").click();
+  const scrollBack = await scrollAway();
+  await expectNoThread();
+  await scrollBack();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("Why?");
+
+  // Lines that are still selected, without a box.
+  await tab.keyboard.press("Escape");
+  await expect(askButton).toBeVisible();
+  const scrollBackAgain = await scrollAway();
+  await expectNoThread();
+  await scrollBackAgain();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("Why?");
+  await context.close();
+});
+
+test("keeps the button when the menu of the browser opens", async () => {
+  const { askButton, context, show, tab } = await launch();
+  await show(FILES, CLASSIC_SPLIT);
+  await tab.getByText("new 12").click({ clickCount: 3 });
+  await expect(askButton).toBeVisible();
+  await tab.getByText("new 12").hover();
+  // The menu takes the rest of the click, so the page never hears that it ended.
+  await tab.mouse.down({ button: "right" });
+  await tab.waitForTimeout(500);
+  await expect(askButton).toBeVisible();
   await context.close();
 });
 
