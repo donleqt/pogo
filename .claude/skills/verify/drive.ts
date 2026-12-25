@@ -239,8 +239,9 @@ const turnOn = async (extensionId: string) => {
     `chrome.developerPrivate.addHostPermission("${extensionId}", "https://github.com/*")`
   );
   await settings.goto(`chrome-extension://${extensionId}/options.html`);
-  await settings.getByRole("switch").click();
-  await settings.getByRole("switch", { checked: true }).waitFor();
+  const name = "Ask agent and review count";
+  await settings.getByRole("switch", { name }).click();
+  await settings.getByRole("switch", { checked: true, name }).waitFor();
   await settings.close();
 };
 

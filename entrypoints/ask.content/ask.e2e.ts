@@ -23,7 +23,7 @@ import {
 import { launchExtension } from "../../test/extension";
 
 test("asks about dragged lines and keeps the draft until it is done", async () => {
-  const { askButton, context, field, getDraft, show, status, tab } =
+  const { askButton, bar, card, context, field, getDraft, show, tab } =
     await launch();
   await show(FILES, CLASSIC_SPLIT);
   await waitForPogo(tab, "new 12");
@@ -75,9 +75,14 @@ test("asks about dragged lines and keeps the draft until it is done", async () =
   expect(await getDraft(() => tab.keyboard.press("ControlOrMeta+Enter"))).toBe(
     message
   );
-  await expect(status).toHaveText("Opened in T3 Code");
-  await tab.getByRole("button", { name: "Done" }).click();
-  await expect(status).toHaveCount(0);
+  await tab.bringToFront();
+  await expect(field).toHaveCount(0);
+  await expect(card("lines 12-13")).toContainText("Why {url}?");
+  await expect(bar.getByRole("status")).toHaveText("Opened in T3 Code");
+  await expect(bar).toBeFocused();
+  await bar.getByRole("button", { name: "Done" }).click();
+  await expect(card("lines 12-13")).toHaveCount(0);
+  await expect(bar).toBeHidden();
   await expect(askButton).toHaveCount(0);
   await drag(tab, "old 1", "old 2");
   await askButton.click();
@@ -92,85 +97,106 @@ test("asks about dragged lines and keeps the draft until it is done", async () =
 test("drafts a question once, and again only after an edit", async () => {
   const {
     askButton,
+    bar,
+    card,
     context,
     failNextTab,
     field,
     getDraft,
-    pressShortcut,
     show,
-    status,
     tab,
   } = await launch();
   const threads: Page[] = [];
   context.on("page", (page) => threads.push(page));
+  const status = bar.getByRole("status");
   await show(`${FILES}#diff-0bR4`, NEWER_UNIFIED);
   await askButton.click();
   await field.fill("Why?");
   const about = `About src/after.ts, line 4: ${FILES}#diff-0bR4\n\n`;
   const draft = tab.getByRole("button", { name: "Draft in T3 Code" });
 
+  // The question is safe on its card, one click away from another try.
   await failNextTab();
   await draft.click();
   await expect(status).toHaveText("T3 Code did not open");
-  await expect(field).toHaveValue("Why?");
+  await expect(card("line 4")).toContainText("Why?");
   await expect(draft).toHaveCount(0);
-
   expect(
     await getDraft(() =>
-      tab.getByRole("button", { name: "Try again" }).dblclick()
+      bar.getByRole("button", { name: "Try again" }).dblclick()
     )
   ).toBe(`${about}Why?`);
   await tab.bringToFront();
   await expect(status).toHaveText("Opened in T3 Code");
   await expect(draft).toHaveCount(0);
-  await pressShortcut();
-  // Long enough for the shortcut to have opened the field.
-  await expect(field.waitFor({ timeout: 500 })).rejects.toThrow("Timeout");
-  await expect(status).toHaveText("Opened in T3 Code");
   expect(
     await getDraft(() =>
-      tab.getByRole("button", { name: "Open thread" }).click()
+      bar.getByRole("button", { name: "Open thread" }).click()
     )
   ).toBeNull();
   await expect(status).toHaveText("Opened in T3 Code");
   expect(threads).toHaveLength(2);
 
-  // Closed and opened again, it has the text, ready to draft.
-  await tab.keyboard.press("Escape");
-  await expect(status).toHaveCount(0);
-  await askButton.click();
-  await expect(field).toHaveValue("Why?");
-  expect(await getDraft(() => draft.click())).toBe(`${about}Why?`);
-
-  await expect(status).toHaveText("Opened in T3 Code");
   await tab.bringToFront();
-  await tab.keyboard.press("Tab");
-  const edit = tab.getByRole("button", { name: "Edit question" });
-  await expect(edit).toBeFocused();
-  await tab.keyboard.press("Enter");
+  await bar.getByRole("button", { name: "Edit questions" }).click();
+  await card("line 4").getByRole("button", { name: "Edit question" }).click();
   await expect(field).toBeFocused();
   await expect(field).toHaveValue("Why?");
-  await expect(draft).toBeEnabled();
-  expect(threads).toHaveLength(3);
   await tab.keyboard.type(" And how?");
-  expect(await getDraft(() => draft.click())).toBe(`${about}Why? And how?`);
-  await edit.click();
-  await expect(field).toHaveValue("Why? And how?");
+  expect(await getDraft(() => draft.dblclick())).toBe(`${about}Why? And how?`);
+
+  // The next question starts over.
+  await tab.bringToFront();
+  await tab.evaluate(() => history.replaceState(null, "", "#diff-0bR5"));
+  await askButton.click();
+  await expect(field).toHaveValue("");
+  await field.fill("This one?");
+  expect(await getDraft(() => draft.click())).toBe(
+    `About src/after.ts, line 5: ${FILES}#diff-0bR5\n\nThis one?`
+  );
+  await tab.bringToFront();
+  await expect(card("line 5")).toBeVisible();
+  await expect(card("line 4")).toHaveCount(0);
   expect(threads).toHaveLength(4);
   await context.close();
 });
 
+test("keeps the text when the question cannot be saved", async () => {
+  const {
+    askButton,
+    bar,
+    context,
+    field,
+    getDraft,
+    show,
+    status,
+    tab,
+    worker,
+  } = await launch();
+  await show(`${FILES}#diff-0bR4`, NEWER_UNIFIED);
+  await askButton.click();
+  await field.fill("Why?");
+  await worker.evaluate(
+    "globalThis.save = chrome.storage.local.set; chrome.storage.local.set = () => Promise.reject(new Error('full'))"
+  );
+  await tab.keyboard.press("ControlOrMeta+Enter");
+  await expect(status).toHaveText("T3 Code did not open");
+  await expect(field).toHaveValue("Why?");
+  expect(context.pages()).toHaveLength(1);
+
+  await worker.evaluate("chrome.storage.local.set = globalThis.save");
+  expect(
+    await getDraft(() => tab.getByRole("button", { name: "Try again" }).click())
+  ).toContain("\n\nWhy?");
+  await tab.bringToFront();
+  await expect(bar.getByRole("status")).toHaveText("Opened in T3 Code");
+  await context.close();
+});
+
 test("cancels a question, also while editing a drafted one", async () => {
-  const { askButton, context, field, getDraft, show, tab } = await launch();
+  const { askButton, bar, card, context, field, getDraft, show, tab } =
+    await launch();
   const cancel = tab.getByRole("button", { name: "Cancel" });
-  const expectCleared = async () => {
-    await expect(cancel).toHaveCount(0);
-    await expect(askButton).toHaveCount(0);
-    expect(await tab.evaluate(() => CSS.highlights.has("pogo-lines"))).toBe(
-      false
-    );
-    expect(new URL(tab.url()).hash).toBe("");
-  };
   await show(FILES, CLASSIC_SPLIT);
   await waitForPogo(tab, "new 12");
   await drag(tab, "new 12", "new 13");
@@ -180,7 +206,11 @@ test("cancels a question, also while editing a drafted one", async () => {
   await askButton.click();
   await expect(field).toHaveValue("Why?");
   await cancel.click();
-  await expectCleared();
+  await expect(cancel).toHaveCount(0);
+  await expect(askButton).toHaveCount(0);
+  expect(await tab.evaluate(() => CSS.highlights.has("pogo-lines"))).toBe(
+    false
+  );
   await drag(tab, "new 12", "new 13");
   await askButton.click();
   await expect(field).toHaveValue("");
@@ -191,11 +221,15 @@ test("cancels a question, also while editing a drafted one", async () => {
   await getDraft(() => tab.keyboard.press("ControlOrMeta+Enter"));
   await tab.bringToFront();
   await expect(cancel).toHaveCount(0);
-  await tab.getByRole("button", { name: "Edit question" }).click();
+  expect(new URL(tab.url()).hash).toBe("");
+  await bar.getByRole("button", { name: "Edit questions" }).click();
+  await card("line 4").getByRole("button", { name: "Edit question" }).click();
+  await field.fill("Something else");
   await tab.keyboard.press("Tab");
   await expect(cancel).toBeFocused();
   await tab.keyboard.press("Enter");
-  await expectCleared();
+  await expect(cancel).toHaveCount(0);
+  await expect(card("line 4")).toContainText("Why?");
   expect(context.pages()).toHaveLength(1);
   await context.close();
 });
@@ -332,7 +366,8 @@ test("shows the shortcut that is set", async () => {
 });
 
 test("asks on every kind of files page", async () => {
-  const { askButton, context, field, getDraft, show, tab } = await launch();
+  const { askButton, bar, context, field, getDraft, show, tab } =
+    await launch();
   for (const [html, from, to, about] of [
     [
       CLASSIC_UNIFIED,
@@ -357,6 +392,9 @@ test("asks on every kind of files page", async () => {
     expect(
       await getDraft(() => tab.keyboard.press("ControlOrMeta+Enter"))
     ).toBe(`About ${about.replace("#", `${FILES}#`)}\n\nWhy?`);
+    await tab.bringToFront();
+    await bar.getByRole("button", { name: "Done" }).click();
+    await expect(bar).toBeHidden();
   }
   await context.close();
 });
@@ -731,8 +769,17 @@ test("links to the exact commit", async () => {
 });
 
 test("never names a commit where the code is not the same", async () => {
-  const { answer, answerFile, askButton, context, field, getDraft, show, tab } =
-    await launch();
+  const {
+    answer,
+    answerFile,
+    askButton,
+    card,
+    context,
+    field,
+    getDraft,
+    show,
+    tab,
+  } = await launch();
   await answer(
     `${REPO}/pull/123/files`,
     buildChanges(BASE, [FIRST, SECOND, HEAD])
@@ -791,13 +838,39 @@ test("never names a commit where the code is not the same", async () => {
   expect(await getDraft(() => tab.keyboard.press("ControlOrMeta+Enter"))).toBe(
     today
   );
+
+  // It can also draw a line it left out before, from an older commit than the one found.
+  await answerFile(`${HEAD}/src/after.ts`, [
+    "one",
+    "two",
+    "pushed",
+    "added",
+    "kept",
+  ]);
+  await show(`${FILES}#diff-0bR5`, NEWER_UNIFIED);
+  const foundNewer = tab.waitForResponse(`${REPO}/blob/${HEAD}/src/after.ts`);
+  await askButton.click();
+  await field.fill("Why?");
+  await foundNewer;
+  await tab.getByText("kept").evaluate((code) => {
+    const row = code.closest("tr");
+    row?.insertAdjacentHTML(
+      "beforebegin",
+      row.outerHTML.replaceAll('5"', '3"').replace("kept", "three")
+    );
+  });
+  expect(await getDraft(() => tab.keyboard.press("ControlOrMeta+Enter"))).toBe(
+    today
+  );
+  await expect(card("line 5")).not.toContainText("another version");
   await context.close();
 });
 
-test("waits a moment for the commit, and not after a cancel", async () => {
+test("waits a moment for the commit, and drafts nothing that is gone by then", async () => {
   const {
     answer,
     askButton,
+    card,
     context,
     field,
     getDraft,
@@ -810,13 +883,14 @@ test("waits a moment for the commit, and not after a cancel", async () => {
     wait: held,
   });
   await show(`${FILES}#diff-0bR5`, NEWER_UNIFIED);
-  const threads: Page[] = [];
-  context.on("page", (page) => threads.push(page));
   await askButton.click();
   await field.fill("Why?");
   await tab.keyboard.press("ControlOrMeta+Enter");
-  await tab.getByRole("button", { name: "Cancel" }).click();
-  await expect(field).toHaveCount(0);
+  // The question is on its card while it waits.
+  await card("line 5").getByRole("button", { name: "Remove question" }).click();
+  await expect(card("line 5")).toHaveCount(0);
+  await tab.waitForTimeout(3500);
+  expect(context.pages()).toHaveLength(1);
 
   await tab.evaluate(() => history.replaceState(null, "", "#diff-0bR4"));
   await askButton.click();
@@ -824,7 +898,6 @@ test("waits a moment for the commit, and not after a cancel", async () => {
   expect(await getDraft(() => tab.keyboard.press("ControlOrMeta+Enter"))).toBe(
     `About src/after.ts, line 4: ${FILES}#diff-0bR4\n\nAnd this?`
   );
-  expect(threads).toHaveLength(1);
 
   // Turned off while a question waits.
   await show(`${FILES}#diff-0bR5`, NEWER_UNIFIED);
@@ -832,9 +905,10 @@ test("waits a moment for the commit, and not after a cancel", async () => {
   await field.fill("Too late?");
   const open = context.pages().length;
   await tab.keyboard.press("ControlOrMeta+Enter");
+  await expect(card("line 5")).toBeVisible();
   await switchAccess(false);
-  await expect(field).toHaveCount(0);
-  await tab.waitForTimeout(1000);
+  await expect(card("line 5")).toHaveCount(0);
+  await tab.waitForTimeout(3500);
   expect(context.pages()).toHaveLength(open);
   release();
   await context.close();

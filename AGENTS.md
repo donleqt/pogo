@@ -8,21 +8,27 @@ A Chrome extension that opens the agent thread that owns the pull request in the
 
 - `lib/page-context.ts` turns the current tab into typed facts. Only this file knows GitHub.
 - `lib/actions.ts` holds the actions, read from stored settings. Add an action by adding one entry to the list.
-- `lib/thread-bridge.ts` sends a message to a pull request's thread. Only this file knows T3 Code.
+- `lib/thread-bridge.ts` sends a message to a pull request's thread. Only this file knows T3 Code's links.
+- `lib/t3-code.ts` reads what became of the drafted questions from T3 Code on this computer. Only this file knows its API, and only the background script calls it. The rest gets a status and a reply.
 
 The popup and the keyboard shortcut join the three. The settings screen (`entrypoints/options`) edits the stored actions and where threads open.
 
 `entrypoints/ask.content` draws the "Ask agent" button at the selected lines on GitHub, its box and the listed questions under them, and the bar that drafts the list, each inside a shadow root. `lib/page-context.ts` reads the lines and finds their place on the page, and `spot.ts` puts the button next to the pointer. The background script passes the question to the thread bridge. `lib/ask.ts` adds the script to GitHub's pages and takes it away. The script names no `matches` of its own, because WXT turns them into access at install.
 
-`lib/question-list.ts` holds the rules of the list and its message. Only the background script writes the list, through `lib/ask.ts` and one change at a time, so two tabs never lose each other's questions. The lists are in `storage.local`, so an update of Pogo keeps them, one per pull request, until the user presses Done or Chrome starts again. Turning Pogo off at `chrome://extensions` ends them too. An update before a pull request is loaded again can keep them until Done or the next start with Pogo on.
+`lib/question-list.ts` holds the rules of the list and its message. A question goes on the list before it is drafted, also when it is the only one. Only the background script writes the list, through `lib/ask.ts` and one change at a time, so two tabs never lose each other's questions. The lists are in `storage.local`, so an update of Pogo keeps them, one per pull request, until the user presses Done or Chrome starts again. Turning Pogo off at `chrome://extensions` ends them too. An update before a pull request is loaded again can keep them until Done or the next start with Pogo on.
 
 `lib/review-count.ts` puts the number of waiting reviews on the icon. `lib/page-context.ts` reads it from GitHub.
 
-One switch, `lib/access.ts`, turns on both asking and the count. It is Chrome's own permission, with no stored setting next to it. The settings screen, the popup and the page after the first install (`entrypoints/welcome`) show it. Add no other layers.
+One switch, `lib/access.ts`, turns on both asking and the count. It is Chrome's own permission, with no stored setting next to it. The settings screen, the popup and the page after the first install (`entrypoints/welcome`) show it.
+
+A second switch, in the settings only, is the connection in `lib/t3-code.ts`, also with no stored setting next to it. Add no other layers.
 
 ## Rules
 
 - Ask for `activeTab`, `scripting` and `storage` at install, and nothing else. The only optional access is the switch's: `alarms` and `https://github.com/*`, requested when the user turns it on and removed when they turn it off. After a change to the on-page script, check that the built manifest has no `host_permissions` and no `content_scripts`. The privacy section in the README must stay true.
+- `127.0.0.1` and `localhost`, over http, are allowed only for the **Answers from T3 Code** switch, by the owner's decision. It needs no permission. Ask T3 Code for `orchestration:read` and accept nothing else, call only what reads, and check which program answers before it gets a code or a token.
+- The key, the token and the code stay in the background script and its database. Pogo's own page may only pass on the code the user pasted. Never put them in `chrome.storage`, which the script on GitHub's pages can read, or in a page, a link, a log or an error.
+- The agent's reply is text from outside. Keep it out of storage, and show it without its HTML, images or any link that is not `https:`.
 - Only read GitHub, never write to it. When its answer is not clearly a count for a signed-in user, show no number.
 - When the switch is on, Pogo may run on GitHub pages, read which lines are selected on a pull request, and draw its own button, box, questions and bar there. Once the box is open, it may also read the diff's commits and the file asked about from GitHub. When a pull request with listed questions is loaded, it may read their files again, once each. Use `scripting` only for that. Pogo never posts to GitHub, and neither the code nor a hash of it goes in a message, a link, storage or a log.
 - Name a commit in a message only when every line GitHub has drawn of that file, as far as Pogo can read it, reads the same there. Otherwise link to the pull request.

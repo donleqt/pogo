@@ -14,6 +14,8 @@ export interface Question {
 
 /** The questions about one pull request, in the order of its diff. */
 export interface QuestionList {
+  /** When they were drafted, in milliseconds since 1970. An answer from before that is to something else. */
+  draftedAt?: number | undefined;
   /** Whether they are all in one draft, and wait for nothing more. */
   isDrafted: boolean;
   questions: Question[];

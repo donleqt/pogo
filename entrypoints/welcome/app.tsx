@@ -8,6 +8,10 @@ import { AskBox, AskButton } from "../ask.content/ask-box";
 const Sample = () => {
   const [step, setStep] = useState<"button" | "question" | "drafted">("button");
   const [question, setQuestion] = useState("");
+  const done = () => {
+    setQuestion("");
+    setStep("button");
+  };
 
   return (
     <div className="flex w-full flex-col gap-2">
@@ -18,26 +22,34 @@ const Sample = () => {
           <AskButton onClick={() => setStep("question")} />
         ) : null}
       </div>
-      {step === "button" ? null : (
+      {step === "question" ? (
         <AskBox
-          isDrafted={step === "drafted"}
           lines="line 42"
           onChange={setQuestion}
           onClose={() => setStep("button")}
-          onDone={() => {
-            setQuestion("");
-            setStep("button");
-          }}
+          onDone={done}
           onDraft={() => setStep("drafted")}
-          onEdit={() => setStep("question")}
           question={question}
-          status={
-            step === "drafted"
-              ? "On a pull request, this opens in T3 Code"
-              : undefined
-          }
         />
-      )}
+      ) : null}
+      {step === "drafted" ? (
+        // The focus goes here and not to the button, which a held Enter would press.
+        <div
+          className="flex flex-col gap-2 text-left text-sm outline-none"
+          ref={(drafted) => drafted?.focus()}
+          tabIndex={-1}
+        >
+          <p className="bg-popover max-h-40 overflow-y-auto rounded-lg border p-3 wrap-anywhere whitespace-pre-wrap opacity-60">
+            {question.trim()}
+          </p>
+          <div className="flex items-center justify-between gap-2 pl-3">
+            <span role="status">On a pull request, this opens in T3 Code</span>
+            <Button onClick={done} size="sm" variant="ghost">
+              Done
+            </Button>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 };

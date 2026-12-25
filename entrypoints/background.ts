@@ -2,7 +2,7 @@ import { browser } from "wxt/browser";
 import { defineBackground } from "wxt/utils/define-background";
 import { isOn } from "../lib/access";
 import { buildMessage, getActions } from "../lib/actions";
-import type { WorkerRequest } from "../lib/ask";
+import type { OwnRequest, WorkerRequest } from "../lib/ask";
 import {
   changeQuestions,
   draftQuestions,
@@ -11,9 +11,18 @@ import {
   keepQuestions,
   openAsk,
   readQuestions,
+  tellAll,
 } from "../lib/ask";
 import { readPage } from "../lib/page-context";
 import { keepReviewCount, refreshReviewCount } from "../lib/review-count";
+import {
+  checkConnection,
+  connect,
+  disconnect,
+  isConnected,
+  readAgent,
+  readAnswer,
+} from "../lib/t3-code";
 import { sendToThread } from "../lib/thread-bridge";
 
 export default defineBackground(() => {
@@ -25,6 +34,32 @@ export default defineBackground(() => {
     }
   });
 
+  /** Answers Pogo's own pages. A page on GitHub cannot reach the connection. */
+  const answerOwn = async (request: OwnRequest) => {
+    switch (request.type) {
+      case "agent":
+        return readAgent(request.page);
+      case "checkConnection": {
+        const state = await checkConnection();
+        if (state === "ended") {
+          await tellAll();
+        }
+        return state;
+      }
+      case "isConnected":
+        return isConnected();
+      case "connect": {
+        const result = await connect(request.invite);
+        await tellAll();
+        return result;
+      }
+      default:
+        await disconnect();
+        await tellAll();
+        return true;
+    }
+  };
+
   const answer = async (request: WorkerRequest) => {
     if (request === "isOn") {
       return isOn();
@@ -35,19 +70,24 @@ export default defineBackground(() => {
       )?.shortcut;
     }
     switch (request.type) {
+      case "answer":
+        return readAnswer(request.page, await readQuestions(request.page));
       case "change":
         return changeQuestions(request.page, request.change);
-      case "draft":
-        await sendToThread(request.page, request.message);
-        return true;
       case "draftList":
         return draftQuestions(request.page);
+      case "openThread":
+        await sendToThread(request.page, "");
+        return true;
       default:
         return readQuestions(request.page);
     }
   };
-  browser.runtime.onMessage.addListener((request: WorkerRequest, _, reply) => {
-    answer(request).then(reply, () => reply(null));
+  browser.runtime.onMessage.addListener((request, { origin }, reply) => {
+    (origin === location.origin ? answerOwn(request) : answer(request)).then(
+      reply,
+      () => reply(null)
+    );
     // Keeps the line open for the reply.
     return true;
   });

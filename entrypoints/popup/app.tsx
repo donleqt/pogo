@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { SettingsIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { browser } from "wxt/browser";
@@ -14,11 +15,20 @@ import {
 import { turnOn } from "@/lib/access";
 import type { Action } from "@/lib/actions";
 import { buildMessage } from "@/lib/actions";
+import type { OwnRequest } from "@/lib/ask";
 import type { PullRequest } from "@/lib/page-context";
 import { REVIEW_REQUESTS } from "@/lib/page-context";
 import { refreshReviewCount } from "@/lib/review-count";
+import type { AgentStatus } from "@/lib/t3-code";
 import { sendToThread } from "@/lib/thread-bridge";
 import { useAccess } from "@/lib/use-access";
+
+const AGENT = {
+  done: { dot: "bg-success", text: "Finished" },
+  needsYou: { dot: "bg-warning", text: "Needs you" },
+  stopped: { dot: "bg-muted-foreground", text: "Stopped" },
+  working: { dot: "bg-info", text: "Working" },
+};
 
 export const App = ({
   actions,
@@ -37,6 +47,17 @@ export const App = ({
   useEffect(() => {
     refreshReviewCount().then(setReviewCount);
   }, []);
+  /** What the agent does in the thread of this pull request. Null without one, or when Pogo is not connected. */
+  const [status, setStatus] = useState<Exclude<AgentStatus, "unsent"> | null>(
+    null
+  );
+  useEffect(() => {
+    if (page) {
+      browser.runtime
+        .sendMessage({ page, type: "agent" } satisfies OwnRequest)
+        .then(setStatus, () => null);
+    }
+  }, [page]);
 
   return (
     <main className="flex w-72 flex-col gap-3 p-3">
@@ -45,6 +66,12 @@ export const App = ({
         <h1 className="min-w-0 flex-1 text-sm font-medium wrap-anywhere">
           {page ? `${page.owner}/${page.repo} #${page.number}` : "Pogo"}
         </h1>
+        {status ? (
+          <span className="flex items-center gap-2 text-sm" role="status">
+            <span className={cn("size-2 rounded-full", AGENT[status].dot)} />
+            {AGENT[status].text}
+          </span>
+        ) : null}
         <Button
           aria-label="Settings"
           onClick={() => browser.runtime.openOptionsPage()}

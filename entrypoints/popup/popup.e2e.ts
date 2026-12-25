@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { NEWER_UNIFIED } from "../../test/diff-page";
 import { launchExtension } from "../../test/extension";
+import { startT3Code } from "../../test/t3-code";
 
 const FILES = "https://github.com/octo-org/hello-world/pull/123/files";
 const LINK = "https://app.t3.codes/new?pr=octo-org/hello-world/123";
@@ -109,4 +110,34 @@ test("drops saved actions that used the selected lines or a question", async () 
     )
     .toBe("Rebase,Open");
   await context.close();
+});
+
+test("shows what the agent does beside the pull request, once connected", async () => {
+  const t3Code = await startT3Code();
+  const { connect, context, expectPopupClosed, openPopup, tab } =
+    await launchExtension({ t3Port: t3Code.port });
+  t3Code.send("Hello");
+  await tab.goto(FILES);
+  const header = "document.querySelector('header')?.innerText";
+  const off = await openPopup();
+  await expect
+    .poll(() => off.evaluate(header))
+    .toBe("octo-org/hello-world #123");
+  await off.evaluate("setTimeout(close)");
+  await expectPopupClosed();
+  expect(t3Code.requests).toEqual([]);
+
+  await connect();
+  await tab.bringToFront();
+  const on = await openPopup();
+  await expect
+    .poll(() => on.evaluate(header))
+    .toBe("octo-org/hello-world #123\nWorking");
+  expect(
+    await on.evaluate(
+      "document.querySelector('header').nextElementSibling.innerText"
+    )
+  ).toContain("Open thread");
+  await context.close();
+  t3Code.close();
 });
