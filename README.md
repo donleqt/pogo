@@ -87,8 +87,8 @@ Pogo keeps your actions and settings in your browser. It also keeps the
 questions on a list there, with their files, line numbers and links but never
 the code, until you press **Done** or Chrome starts again. Turning Pogo off at
 `chrome://extensions` ends the list too. There is one exception to both: when
-Chrome updates Pogo while Pogo is off or while Chrome starts, the list stays
-until you press **Done** or the next time Chrome starts. Pogo's use of
+Chrome updates Pogo while Pogo is off or while Chrome starts, the list may stay
+until you press **Done** or Chrome next starts with Pogo on. Pogo's use of
 information follows the Chrome Web Store User Data Policy, including the Limited
 Use requirements.
 

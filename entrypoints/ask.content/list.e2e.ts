@@ -695,7 +695,7 @@ test("keeps the list over an update, and stores nothing of the code", async () =
   await expect(bar.getByRole("status")).toHaveText("2 questions");
   await expect(card("line 4")).toHaveText("Why add?");
 
-  // Chrome can also put an update in place as it starts, which ends the list.
+  // When Chrome's startup event arrives after an update, the list ends.
   await context
     .serviceWorkers()
     .at(-1)
