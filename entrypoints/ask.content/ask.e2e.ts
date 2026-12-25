@@ -454,14 +454,24 @@ test("follows GitHub between pages without a reload", async () => {
 });
 
 test("opens the box from the shortcut when lines are selected", async () => {
-  const { context, field, getDraft, pressShortcut, show, tab } = await launch();
+  const { askButton, context, field, getDraft, pressShortcut, show, tab } =
+    await launch();
   await show(`${FILES}#diff-0bR4-R5`, NEWER_UNIFIED);
-  await expect(tab.getByRole("button", { name: "Ask agent" })).toBeVisible();
+  await expect(askButton).toBeVisible();
   await pressShortcut();
   await expect(field).toBeFocused();
   expect(context.pages()).toHaveLength(1);
 
   await show(FILES, NEWER_UNIFIED);
+  expect(await getDraft(pressShortcut)).toBeNull();
+
+  // A line the address points at, but GitHub does not show.
+  await show(`${FILES}#diff-0bR4`, NEWER_UNIFIED);
+  await expect(askButton).toBeVisible();
+  await tab.evaluate(() => {
+    location.hash = "diff-0bR500";
+  });
+  await expect(askButton).toHaveCount(0);
   expect(await getDraft(pressShortcut)).toBeNull();
   await context.close();
 });

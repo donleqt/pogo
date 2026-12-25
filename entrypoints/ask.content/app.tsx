@@ -116,8 +116,8 @@ const PullRequestQuestions = ({
     // The shortcut does not unlock a question that is already drafted.
     if (step === "button" && !editing) {
       if (!host.isConnected) {
-        // A new box needs its lines on the page, to find their commit.
-        return true;
+        // A new box needs its lines on the page, to find their commit. Without a spot, they never were.
+        return spot !== null;
       }
       asking.setStep("question");
     }
