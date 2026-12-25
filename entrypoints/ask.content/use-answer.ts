@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { browser } from "wxt/browser";
 import type { WorkerRequest } from "@/lib/ask";
 import type { PullRequest } from "@/lib/page-context";
@@ -31,6 +31,21 @@ export const useAnswer = (page: PullRequest, list: QuestionList) => {
     draftedAt: number | undefined;
   } | null>(null);
   const { draftedAt } = list;
+  // The questions can be other ones by now, drafted in another tab.
+  const answer =
+    list.isDrafted && seen?.draftedAt === draftedAt
+      ? (seen?.answer ?? null)
+      : null;
+
+  /** Shows what the agent does now. Says whether Pogo has to look again. */
+  const show = useEffectEvent((next: Answer | null) => {
+    // An answer that is here stays, also when T3 Code is closed.
+    if (answer?.status === "done" && next?.status === "unsent") {
+      return false;
+    }
+    setSeen({ answer: next, draftedAt });
+    return next !== null && next.status !== "done";
+  });
 
   // The list is read again when the connection changes, so this starts over then too.
   useEffect(() => {
@@ -45,27 +60,13 @@ export const useAnswer = (page: PullRequest, list: QuestionList) => {
       const next: Answer | null = await browser.runtime
         .sendMessage({ page, type: "answer" } satisfies WorkerRequest)
         .catch(() => null);
-      if (signal.aborted) {
-        return;
-      }
-      // An answer that is here stays, also when T3 Code is closed.
-      setSeen((last) =>
-        last?.draftedAt === draftedAt &&
-        last?.answer?.status === "done" &&
-        next?.status === "unsent"
-          ? last
-          : { answer: next, draftedAt }
-      );
-      if (next && next.status !== "done") {
+      if (!signal.aborted && show(next)) {
         setTimeout(check, PAUSE);
       }
     };
     check();
     return () => controller.abort();
-  }, [draftedAt, list, page]);
+  }, [list, page]);
 
-  // The questions can be other ones by now, drafted in another tab.
-  return list.isDrafted && seen?.draftedAt === draftedAt
-    ? (seen?.answer ?? null)
-    : null;
+  return answer;
 };

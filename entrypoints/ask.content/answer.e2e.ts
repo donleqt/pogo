@@ -40,8 +40,18 @@ const start = async ({ isConnected = true, tokenLife = 3600 } = {}) => {
 };
 
 test("shows what the agent does, and its answer when the user asks for it", async () => {
-  const { answer, bar, button, close, message, status, t3Code, tab, worker } =
-    await start();
+  const {
+    answer,
+    bar,
+    button,
+    close,
+    context,
+    message,
+    status,
+    t3Code,
+    tab,
+    worker,
+  } = await start();
   await expect(status).toHaveText("Opened in T3 Code");
   await expect(bar.getByRole("button")).toHaveText(["", "Open thread", "Done"]);
 
@@ -63,13 +73,23 @@ test("shows what the agent does, and its answer when the user asks for it", asyn
 
   // It stays while T3 Code is closed, and nothing of it is kept in the browser.
   t3Code.isOpen = false;
-  await tab.evaluate(() =>
-    history.pushState(null, "", "/octo-org/hello-world/pull/123")
+  // A question about another pull request makes every page look once more.
+  await context.route(FILES.replace("123", "124"), (route) =>
+    route.fulfill({ body: NEWER_UNIFIED, contentType: "text/html" })
   );
-  await expect(answer).toBeHidden();
-  await tab.evaluate(() => history.back());
-  await button("Show answer").click();
-  await expect(answer).toBeVisible();
+  const other = await context.newPage();
+  await other.goto(FILES.replace("123", "124"));
+  await other.getByText("kept", { exact: true }).click({ clickCount: 3 });
+  await other.getByRole("button", { name: "Ask agent" }).click();
+  await other.getByRole("textbox", { name: "Ask about" }).fill("Why keep?");
+  await other.keyboard.press("Alt+Enter");
+  await expect.poll(() => t3Code.requests.length).toBeGreaterThan(asked);
+  await other.close();
+  await tab.waitForTimeout(500);
+  const askedAgain = t3Code.requests.length;
+  await tab.waitForTimeout(3500);
+  expect(t3Code.requests).toHaveLength(askedAgain);
+  await expect(answer).toContainText("Because of kept.");
   const stored = await worker.evaluate(
     "Promise.all([chrome.storage.local.get(), chrome.storage.session.get(), chrome.storage.sync.get()]).then(JSON.stringify)"
   );

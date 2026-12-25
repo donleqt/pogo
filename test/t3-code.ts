@@ -44,7 +44,7 @@ export const startT3Code = async () => {
     isOther: false as boolean,
     pullRequest: "octo-org/hello-world#123",
     protocol: 2,
-    /** Everything it was asked, by address or by query. */
+    /** Everything it was asked, by address or by query, also while it does not answer. */
     requests: [] as string[],
     /** What it gives, whatever was asked for. */
     scope: "orchestration:read",
@@ -137,6 +137,10 @@ export const startT3Code = async () => {
   ]);
 
   const server = createServer(async (request, response) => {
+    const name = `${request.method} ${request.url}`;
+    if (request.method !== "OPTIONS") {
+      t3Code.requests.push(name);
+    }
     if (!t3Code.isOpen) {
       request.destroy();
       return;
@@ -150,8 +154,6 @@ export const startT3Code = async () => {
       response.writeHead(204).end();
       return;
     }
-    const name = `${request.method} ${request.url}`;
-    t3Code.requests.push(name);
     if (t3Code.isOther) {
       response.writeHead(401).end("{}");
       return;

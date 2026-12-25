@@ -50,6 +50,8 @@ export const Answers = ({
   const form = useRef<HTMLFormElement>(null);
   const status = useRef<HTMLParagraphElement>(null);
   const toggle = useRef<HTMLElement>(null);
+  /** How often the user turned it off. A look at the connection from before that is too old to show. */
+  const timesOff = useRef<number>(0);
   const isConnected = state !== "none" && state !== "ended";
 
   /** Shows the connection as it is. The user can change it in another tab too. */
@@ -65,8 +67,9 @@ export const Answers = ({
   });
   useEffect(() => {
     const check = async () => {
+      const before = timesOff.current;
       const next = await ask<ConnectionState>({ type: "checkConnection" });
-      if (next) {
+      if (next && timesOff.current === before) {
         show(next);
       }
     };
@@ -83,6 +86,7 @@ export const Answers = ({
   };
 
   const turnOff = async () => {
+    timesOff.current += 1;
     setIsOn(false);
     setIsConnecting(false);
     toggle.current?.focus();

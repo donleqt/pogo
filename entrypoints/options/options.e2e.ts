@@ -460,6 +460,30 @@ test("shows the connection as it is in every tab", async () => {
   await comeBack();
   await expect(tab.getByText("Connected")).toBeHidden();
   await expect(toggle).not.toBeChecked();
+
+  // One click brings the window back and disconnects. The look at the connection ends first.
+  t3Code.codes.add("STUVWXYZ2345");
+  await connect("STUVWXYZ2345");
+  await comeBack();
+  await expect(tab.getByText("Connected")).toBeVisible();
+  await tab.evaluate(`{
+    const send = chrome.runtime.sendMessage.bind(chrome.runtime);
+    let look;
+    chrome.runtime.sendMessage = async (request) => {
+      if (request.type === "checkConnection") {
+        look = send(request);
+        return look;
+      }
+      await look;
+      await new Promise((done) => setTimeout(done, 200));
+      return send(request);
+    };
+    dispatchEvent(new Event("focus"));
+    [...document.querySelectorAll("button")].find(({ textContent }) => textContent === "Disconnect").click();
+  }`);
+  await expect.poll(() => tab.evaluate(READ_CONNECTION)).toEqual([]);
+  await expect(toggle).not.toBeChecked();
+  await expect(tab.getByRole("button", { name: "Connect" })).toHaveCount(0);
   await context.close();
   t3Code.close();
 });
