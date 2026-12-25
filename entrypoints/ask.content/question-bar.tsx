@@ -22,7 +22,7 @@ const getProblem = (questions: Question[], note: string, isFailed: boolean) => {
     return "Ask about some lines to draft this";
   }
   if (isTooLong(note, questions)) {
-    return "Too long for one draft. Shorten it or remove a question.";
+    return "Not saved, too long for one draft. Shorten it or remove a question.";
   }
   if (isFailed) {
     return "T3 Code did not open";

@@ -44,6 +44,8 @@ const PullRequestQuestions = ({
   const [editing, setEditing] = useState<Question | null>(null);
   /** Whether its box opened over the page. It stays there, because its lines may be out of view. */
   const [opensAway, setOpensAway] = useState(false);
+  /** Whether the user is at the text for all questions. It can be empty for a moment then, without going away. */
+  const [isWriting, setIsWriting] = useState(false);
   /** The question that is being saved, and whether the list is drafted after it. */
   const saving = useRef<{ drafts: boolean; key: string } | null>(null);
   const questions = useQuestions(ctx, page);
@@ -349,7 +351,7 @@ const PullRequestQuestions = ({
             answer={agent}
             isFailed={questions.isFailed}
             isShown={
-              (list.questions.length > 0 || note.trim() !== "") &&
+              (list.questions.length > 0 || note.trim() !== "" || isWriting) &&
               step === "button" &&
               !editing
             }
@@ -366,8 +368,14 @@ const PullRequestQuestions = ({
               change({ type: "editAgain" });
             }}
             onEditQuestion={editQuestion}
-            onNote={setNote}
-            onNoteDone={questions.saveNote}
+            onNote={(text) => {
+              setIsWriting(true);
+              setNote(text);
+            }}
+            onNoteDone={() => {
+              setIsWriting(false);
+              questions.saveNote();
+            }}
             onOpenThread={openThread}
             onRemove={remove}
           />

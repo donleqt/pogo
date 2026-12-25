@@ -317,7 +317,7 @@ test("neither adds nor drafts with the Enter of an input method", async () => {
 });
 
 test("edits and removes questions from the composer", async () => {
-  const { add, bar, card, composer, context, field, getDraft, tab } =
+  const { add, bar, button, card, composer, context, field, getDraft, tab } =
     await start(CLASSIC_SPLIT);
   await add("new 11", "One?", "line 11");
   await add("new 12", "Two?", "line 12");
@@ -367,7 +367,13 @@ test("edits and removes questions from the composer", async () => {
     "src/second.ts, line 1"
   );
   await field.fill("Three!");
-  await tab.keyboard.press("Enter");
+  // The composer comes back under the pointer, and the second click is not for its button.
+  await button("Save").click();
+  await expect(composer).toBeFocused();
+  await tab.mouse.down({ clickCount: 2 });
+  await tab.mouse.up({ clickCount: 2 });
+  await tab.waitForTimeout(300);
+  expect(context.pages()).toHaveLength(1);
   await expect(composer).toBeFocused();
   await expect(chips).toHaveText(["line 11One?", "line 1Three!"]);
   await expect(tab.locator("pogo-ask")).toHaveCount(0);
@@ -390,6 +396,19 @@ test("edits and removes questions from the composer", async () => {
   );
   await expect(bar.getByRole("button")).toBeDisabled();
   await tab.keyboard.press("Enter");
+  // It can be written anew, and goes once the user leaves it empty.
+  await listen(tab);
+  await composer.selectText();
+  await tab.keyboard.press("Backspace");
+  await tab.keyboard.type("t");
+  await expect(composer).toHaveValue("t");
+  await expect(tab.locator("body")).not.toHaveAttribute("data-heard");
+  await tab.keyboard.press("Backspace");
+  await tab.keyboard.press("Escape");
+  await expect(bar).toBeHidden();
+  await add("new 12", "Two?", "line 12");
+  await tab.keyboard.type("Be short.");
+  await remove.click();
   await tab.reload();
   await expect(composer).toHaveValue("Be short.");
   await add("new 11", "Again?", "line 11");
@@ -613,7 +632,7 @@ const fillTwice = async () => {
 test("says so when another tab took the room for the text", async () => {
   const { bar, button, composer, context } = await fillTwice();
   await expect(bar.getByRole("status")).toHaveText(
-    "Too long for one draft. Shorten it or remove a question."
+    "Not saved, too long for one draft. Shorten it or remove a question."
   );
   await expect(button("Draft 2 in T3 Code")).toBeDisabled();
   await composer.press("Enter");

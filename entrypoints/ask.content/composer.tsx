@@ -1,6 +1,6 @@
 import { CornerDownLeftIcon, XIcon } from "lucide-react";
-import type { RefObject } from "react";
-import { useLayoutEffect } from "react";
+import type { MouseEvent, RefObject } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import type { Question } from "@/lib/question-list";
@@ -20,6 +20,13 @@ export interface ComposerProps {
 /** Whether one draft cannot hold the note, as when another tab added a question meanwhile. */
 export const isTooLong = (note: string, questions: Question[]) =>
   note.trim().length > getNoteRoom(questions);
+
+/** Neither drafts nor takes the focus with the second click of two, because the first was on the box that was here. */
+const ignoreSecondClick = (event: MouseEvent) => {
+  if (event.detail > 1) {
+    event.preventDefault();
+  }
+};
 
 /** Handles the keys of the composer. Call it in what is there before it, because the element around both stops every key. */
 export const useComposerKeys = (
@@ -89,6 +96,9 @@ export const Composer = ({
       }
     };
   }, [bar]);
+  const leave = useEffectEvent(onNoteDone);
+  // A field that goes away does not say that it lost the focus.
+  useEffect(() => () => leave(), []);
 
   return (
     <form
@@ -150,6 +160,8 @@ export const Composer = ({
         />
         <Button
           disabled={questions.length === 0 || isTooLong(note, questions)}
+          onClick={ignoreSecondClick}
+          onMouseDown={ignoreSecondClick}
           type="submit"
         >
           {isFailed ? "Try again" : nameDraft(questions.length)}
