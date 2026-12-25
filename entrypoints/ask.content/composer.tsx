@@ -25,42 +25,56 @@ export const isTooLong = (note: string, questions: Question[]) =>
 export const useComposerKeys = (
   bar: RefObject<HTMLElement | null>,
   { onDraft, onRemove }: Pick<ComposerProps, "onDraft" | "onRemove">
-) =>
+) => {
+  /** Whether the key that is down removed a question. */
+  const hasRemoved = useRef<boolean>(false);
+  /** Goes from the empty field to the last question, and removes one that has the focus. */
+  const goBack = (event: KeyboardEvent, target: HTMLElement) => {
+    // Held to empty the field, it must not go on to the questions, nor from them to the text.
+    if (event.repeat) {
+      if (hasRemoved.current) {
+        event.preventDefault();
+      }
+      return;
+    }
+    const id = target.closest("li")?.dataset.id;
+    hasRemoved.current = Boolean(id);
+    if (id) {
+      // The field gets the focus at once, and would lose a letter to this key.
+      event.preventDefault();
+      onRemove(id);
+    } else if (
+      event.key === "Backspace" &&
+      target instanceof HTMLTextAreaElement &&
+      !target.value
+    ) {
+      bar.current?.querySelector<HTMLElement>("li:last-child button")?.focus();
+    }
+  };
   useKeys(
     () => bar.current?.querySelector("form") ?? null,
     (event) => {
       const target = event.composedPath()[0] as HTMLElement;
-      const isField = target instanceof HTMLTextAreaElement;
       if (event.key === "Escape") {
         event.preventDefault();
         target.blur();
       } else if (
         event.key === "Enter" &&
-        (event.metaKey || event.ctrlKey || (isField && !event.shiftKey))
+        (event.metaKey ||
+          event.ctrlKey ||
+          (target instanceof HTMLTextAreaElement && !event.shiftKey))
       ) {
         event.preventDefault();
         // An Enter still held from the box is not one for the draft.
         if (!event.repeat) {
           onDraft();
         }
-      } else if (
-        ["Backspace", "Delete"].includes(event.key) &&
-        // Held to empty the field, it must not go on to the questions.
-        !event.repeat
-      ) {
-        const id = target.closest("li")?.dataset.id;
-        if (id) {
-          // The field gets the focus at once, and would lose a letter to this key.
-          event.preventDefault();
-          onRemove(id);
-        } else if (isField && !target.value && event.key === "Backspace") {
-          bar.current
-            ?.querySelector<HTMLElement>("li:last-child button")
-            ?.focus();
-        }
+      } else if (["Backspace", "Delete"].includes(event.key)) {
+        goBack(event, target);
       }
     }
   );
+};
 
 /** One listed question. */
 const Chip = ({

@@ -309,6 +309,18 @@ test("presses nothing else with the second click of two", async () => {
   await expect(field).toHaveCount(0);
   await expect(composer).toBeFocused();
 
+  // Without the composer, GitHub's code is under the pointer.
+  await bar.getByRole("button", { name: "Edit question" }).click();
+  await expect(field).toBeFocused();
+  await tab.getByText("new 13").hover();
+  await tab.mouse.down({ clickCount: 2 });
+  await tab.mouse.up({ clickCount: 2 });
+  await tab.waitForTimeout(300);
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("Two? ".repeat(20).trim());
+  await tab.keyboard.press("Escape");
+  await expect(composer).toBeFocused();
+
   // Done takes the place of the button that drafts.
   await getDraft(() => button("Draft in T3 Code").click());
   await tab.bringToFront();
@@ -545,7 +557,7 @@ test("edits and removes questions from the composer", async () => {
   const remove = bar.getByRole("button", { name: "Remove question" });
   // The key that removes a question changes nothing in the text, which gets the focus.
   await tab.keyboard.press("Shift+Tab");
-  await tab.keyboard.press("Backspace");
+  await hold(tab, "Backspace", 8);
   await expect(remove).toHaveCount(1);
   await expect(composer).toBeFocused();
   await expect(composer).toHaveValue("Be short.");

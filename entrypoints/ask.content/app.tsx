@@ -21,6 +21,7 @@ import { useAnswer } from "./use-answer";
 import { useNewQuestion } from "./use-new-question";
 import { BAR, usePlacement } from "./use-placement";
 import { useQuestions } from "./use-questions";
+import { useSecondClick } from "./use-second-click";
 import { useShortcut } from "./use-shortcut";
 
 interface Props {
@@ -53,6 +54,7 @@ const PullRequestQuestions = ({
   const agent = useAnswer(page, list);
   const { elements, isDark, toField, typing, ...placement } =
     usePlacement(host);
+  useSecondClick();
 
   /** Closes the box of a saved question. Says no when the user typed on, or went on to another question. */
   const leaveEdit = useEffectEvent((saved: Question | null) => {
