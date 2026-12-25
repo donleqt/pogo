@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // @vitest-environment-options { "url": "https://github.com/octo-org/hello-world/pull/123/files?w=1" }
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   buildChanges,
   buildFilePage,
@@ -14,6 +14,7 @@ import {
   clearPickedLines,
   findCode,
   findCommits,
+  findExactLines,
   findFile,
   findPlace,
   findPosition,
@@ -384,4 +385,73 @@ describe("findFile", () => {
       expect(findFile(html).code).toEqual([]);
     }
   );
+});
+
+describe("findExactLines", () => {
+  /** Two questions about one file, and GitHub's answers to the reads of it, which come later. */
+  const askTwice = (commit: string) => {
+    const answers: ((body: string | null) => void)[] = [];
+    vi.stubGlobal(
+      "fetch",
+      (_: string, { signal }: { signal: AbortSignal }) =>
+        new Promise((done, fail) => {
+          signal.addEventListener("abort", () => fail(signal.reason));
+          answers.push((body) =>
+            done(new Response(body, { status: body === null ? 500 : 200 }))
+          );
+        })
+    );
+    // The classic page names the commits itself.
+    document.body.innerHTML = `<details-menu src="/octo-org/hello-world/pull/123/show_toc?sha1=${commit}&sha2=${commit}"></details-menu>${CLASSIC_UNIFIED}`;
+    drag("added", "added");
+    const lines = readDraggedLines();
+    if (!lines) {
+      throw new Error("No lines are selected");
+    }
+    const ask = (signal = new AbortController().signal) =>
+      findExactLines(lines, signal);
+    return { answers, ask };
+  };
+  const file = buildFilePage(["one", "two", "three", "added", "kept"]);
+
+  it("reads a file again after GitHub turned it down", async () => {
+    const { answers, ask } = askTwice("1".repeat(40));
+    const both = [ask(), ask()];
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+    answers[0]?.(null);
+    expect(await Promise.all(both)).toEqual([null, null]);
+
+    const again = ask();
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    answers[1]?.(file);
+    expect(await again).toHaveLength(1);
+    expect(await ask()).toHaveLength(1);
+    expect(answers).toHaveLength(2);
+  });
+
+  it("goes on for one question when the other is cancelled", async () => {
+    const { answers, ask } = askTwice("2".repeat(40));
+    const cancelled = new AbortController();
+    const first = ask(cancelled.signal);
+    const second = ask();
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+    cancelled.abort();
+    expect(await first).toBeNull();
+    answers[0]?.(file);
+    expect(await second).toHaveLength(1);
+    expect(answers).toHaveLength(1);
+  });
+
+  it("stops the read when every question is cancelled, and starts a new one", async () => {
+    const { answers, ask } = askTwice("3".repeat(40));
+    const cancelled = new AbortController();
+    const both = [ask(cancelled.signal), ask(cancelled.signal)];
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+    cancelled.abort();
+    const again = ask();
+    expect(await Promise.all(both)).toEqual([null, null]);
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    answers[1]?.(file);
+    expect(await again).toHaveLength(1);
+  });
 });

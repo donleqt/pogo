@@ -582,16 +582,24 @@ type FileAtCommit = ReturnType<typeof findFile> & {
   link: string;
 };
 
-/** The files read on this page. A file never changes at its commit, and GitHub soon turns down a second read. */
-const filesRead = new Map<string, FileAtCommit>();
+interface FileRead {
+  controller: AbortController;
+  file: Promise<FileAtCommit>;
+  forget: () => void;
+  waiting: number;
+}
 
-/** Reads a file at a commit, and finds the link that shows its lines. */
-const readFile = async (
-  link: string,
-  signal: AbortSignal
-): Promise<FileAtCommit> => {
+/** The files read on this page, or being read. A file never changes at its commit, and GitHub soon turns down a second read. */
+const filesRead = new Map<string, FileRead>();
+
+/** Reads a file at a commit, and finds the link that shows its lines. Only a file that was found is kept. */
+const startRead = (link: string) => {
+  const controller = new AbortController();
   const read = async (shown: string) => {
-    const response = await fetch(shown, { redirect: "error", signal });
+    const response = await fetch(shown, {
+      redirect: "error",
+      signal: controller.signal,
+    });
     if (!response.ok && response.status !== 404) {
       throw new Error("GitHub does not say what is in the file");
     }
@@ -610,11 +618,46 @@ const readFile = async (
       ? { ...file, link: `${link}?plain=1` }
       : read(`${link}?plain=1`);
   };
-  const file = filesRead.get(link) ?? (await findShown());
-  if (!file.isMissing) {
-    filesRead.set(link, file);
+  const started: FileRead = {
+    controller,
+    file: findShown(),
+    forget: () => {
+      // Another read may have taken its place.
+      if (filesRead.get(link) === started) {
+        filesRead.delete(link);
+      }
+    },
+    waiting: 0,
+  };
+  filesRead.set(link, started);
+  started.file.then(({ isMissing }) => {
+    if (isMissing) {
+      started.forget();
+    }
+  }, started.forget);
+  return started;
+};
+
+/** Reads a file once for everyone who asks for it. The read stops only when all of them gave up. */
+const readFile = async (link: string, signal: AbortSignal) => {
+  signal.throwIfAborted();
+  const read = filesRead.get(link) ?? startRead(link);
+  read.waiting += 1;
+  const { promise: stopped, reject } = Promise.withResolvers<never>();
+  const giveUp = () => {
+    read.waiting -= 1;
+    if (read.waiting === 0) {
+      read.forget();
+      read.controller.abort();
+    }
+    reject(signal.reason);
+  };
+  signal.addEventListener("abort", giveUp, { once: true });
+  try {
+    return await Promise.race([read.file, stopped]);
+  } finally {
+    signal.removeEventListener("abort", giveUp);
   }
-  return file;
 };
 
 /** Reads files one after another and each only once, because GitHub turns down a burst. */

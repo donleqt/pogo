@@ -46,31 +46,81 @@ const tell = (tabId: number, request: PageRequest) =>
 export const openAsk = async (tabId?: number) =>
   tabId !== undefined && (await tell(tabId, "open")) === true;
 
+/** The lists of all pull requests, by address. On disk, because an update of Pogo empties what Chrome keeps in memory. */
+const storedLists = storage.defineItem<Record<string, QuestionList>>(
+  "local:questions",
+  { fallback: {} }
+);
+
+/**
+ * Whether the lists on disk may still be shown. Chrome forgets this when it
+ * closes, so without it they are from before that. It also forgets this when the
+ * user turns Pogo off there, and nothing tells the two apart, so that ends the
+ * lists too. Only an update while Pogo is off keeps them, as it looks the same as
+ * any other. `updated` is for lists that an update left, and `current` for those
+ * checked since Chrome started.
+ */
+const storedState = storage.defineItem<"current" | "updated">(
+  "session:questions"
+);
+
+const tellAll = async () => {
+  for (const { id } of await browser.tabs.query({ url: GITHUB })) {
+    if (id !== undefined) {
+      tell(id, "changed");
+    }
+  }
+};
+
+const forgetLists = async () => {
+  await storedLists.removeValue();
+  await storedState.setValue("current");
+};
+
 /**
  * Changes the questions about a pull request and lets the open pages know. Only
  * the background script does this, one change at a time, so two tabs cannot
- * write over each other. Chrome keeps the list until it closes.
+ * write over each other. The list stays until Chrome starts again, or Pogo is turned off there.
  */
 const updateQuestions = (
   page: PullRequest,
   update: (list: QuestionList) => Promise<QuestionList> | QuestionList
 ) =>
   navigator.locks.request("questions", async () => {
+    // A page can ask before Chrome says that it started.
+    if (!(await storedState.getValue())) {
+      await forgetLists();
+    }
     // GitHub takes the names in any case.
-    const key = `session:questions:${page.url.toLowerCase()}` as const;
-    const list = (await storage.getItem<QuestionList>(key)) ?? NO_QUESTIONS;
+    const { [page.url.toLowerCase()]: list = NO_QUESTIONS, ...others } =
+      await storedLists.getValue();
     const next = await update(list);
     if (next !== list) {
-      await (next.questions.length > 0
-        ? storage.setItem(key, next)
-        : storage.removeItem(key));
-      for (const { id } of await browser.tabs.query({ url: GITHUB })) {
-        if (id !== undefined) {
-          tell(id, "changed");
-        }
-      }
+      await storedLists.setValue(
+        next.questions.length > 0
+          ? { ...others, [page.url.toLowerCase()]: next }
+          : others
+      );
+      await tellAll();
     }
     return next;
+  });
+
+/** Keeps the lists when Pogo is updated. Call it before a page can ask for one. */
+export const keepQuestions = () =>
+  navigator.locks.request("questions", async () => {
+    if (!(await storedState.getValue())) {
+      await storedState.setValue("updated");
+    }
+  });
+
+/** Forgets the lists when Chrome starts, but none from a page that was faster. */
+export const forgetQuestions = () =>
+  navigator.locks.request("questions", async () => {
+    if ((await storedState.getValue()) !== "current") {
+      await forgetLists();
+      await tellAll();
+    }
   });
 
 export const readQuestions = (page: PullRequest) =>

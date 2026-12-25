@@ -103,8 +103,8 @@ export const App = ({
       {actions.length > 0 ? (
         <>
           <p className="text-muted-foreground text-sm">
-            The keyboard shortcut runs the first one, unless you have lines
-            selected.
+            The keyboard shortcut runs the first one
+            {on ? ", unless you have lines selected." : "."}
           </p>
           <p className="sr-only" id="reorder-help">
             Press Space, then the arrow keys to move it, then Space to drop it.

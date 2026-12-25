@@ -124,15 +124,6 @@ export const launchExtension = async ({
           status: body === null ? 404 : 200,
         });
       }),
-    /** Removes the shortcut, as a user can in Chrome's own settings. */
-    clearShortcut: async () => {
-      const settings = await context.newPage();
-      await settings.goto("chrome://extensions");
-      await settings.evaluate(
-        `chrome.developerPrivate.updateExtensionCommand({ commandName: "run-first-action", extensionId: "${extensionId}", keybinding: "" })`
-      );
-      await settings.close();
-    },
     context,
     expectBadge: (text: string) =>
       expect
@@ -189,6 +180,15 @@ export const launchExtension = async ({
         windowsVirtualKeyCode: 80,
       });
     },
+    /** Changes the shortcut, or removes it without keys, as a user can in Chrome's own settings. */
+    setShortcut: async (keys: string) => {
+      const settings = await context.newPage();
+      await settings.goto("chrome://extensions");
+      await settings.evaluate(
+        `chrome.developerPrivate.updateExtensionCommand({ commandName: "run-first-action", extensionId: "${extensionId}", keybinding: "${keys}" })`
+      );
+      await settings.close();
+    },
     settingsUrl,
     /** Puts the background script to sleep, as Chrome does after half a minute. */
     stopWorker: async () => {
@@ -222,7 +222,10 @@ export const launchExtension = async ({
       }
       const settings = await context.newPage();
       await settings.goto(settingsUrl);
-      await settings.getByRole("switch").click();
+      // A profile that is used again has it on already.
+      if ((await settings.getByRole("switch").isChecked()) !== on) {
+        await settings.getByRole("switch").click();
+      }
       await expect(settings.getByRole("switch")).toBeChecked({ checked: on });
       await settings.close();
     },

@@ -54,7 +54,7 @@ Add, edit, reorder or remove actions in the settings, behind the gear in the pop
 
 **Ask agent and review count**, in the settings, is one switch for both. The count is the number of pull requests that ask you personally for a review, on the Pogo icon and in the popup. It needs you to be signed in to GitHub in the same browser. The switch is off until you turn it on.
 
-Press <kbd>Alt</kbd>+<kbd>P</kbd> with lines selected to ask about them. Otherwise it runs the first action in the popup, which is **Open thread** until you change the list. Change the shortcut at `chrome://extensions/shortcuts`.
+Press <kbd>Alt</kbd>+<kbd>P</kbd> with lines selected to ask about them, once **Ask agent** is on. Otherwise it runs the first action in the popup, which is **Open thread** until you change the list. Change the shortcut at `chrome://extensions/shortcuts`.
 
 ## Privacy
 
@@ -85,8 +85,9 @@ Pogo sends nothing else anywhere.
 
 Pogo keeps your actions and settings in your browser. It also keeps the
 questions on a list there, with their files, line numbers and links but never
-the code, until you press **Done** or close Chrome. Its use of information
-follows the Chrome Web Store User Data Policy, including the Limited Use
-requirements.
+the code, until you press **Done** or Chrome starts again. Turning Pogo off at
+`chrome://extensions` ends the list too, unless Pogo is updated before you turn
+it on again. Its use of information follows the Chrome Web Store User Data
+Policy, including the Limited Use requirements.
 
 No AI, no analytics, no tracking, no account.

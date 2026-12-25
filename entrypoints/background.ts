@@ -6,7 +6,9 @@ import type { WorkerRequest } from "../lib/ask";
 import {
   changeQuestions,
   draftQuestions,
+  forgetQuestions,
   keepAsk,
+  keepQuestions,
   openAsk,
   readQuestions,
 } from "../lib/ask";
@@ -50,7 +52,11 @@ export default defineBackground(() => {
     return true;
   });
 
+  browser.runtime.onStartup.addListener(forgetQuestions);
   browser.runtime.onInstalled.addListener(async ({ reason }) => {
+    if (reason === "update") {
+      await keepQuestions();
+    }
     if (reason === "install") {
       await browser.tabs.create({
         url: browser.runtime.getURL("/welcome.html"),

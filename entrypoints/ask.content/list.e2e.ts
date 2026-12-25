@@ -11,6 +11,7 @@ import {
 } from "../../test/ask-page";
 import {
   buildChanges,
+  buildFilePage,
   CLASSIC_SPLIT,
   NEWER_SPLIT,
   NEWER_UNIFIED,
@@ -32,8 +33,8 @@ const selectLine = async (tab: Page, line: string) => {
 };
 
 /** Starts on a page, with ways to ask about its lines. */
-const start = async (html: string) => {
-  const extension = await launch();
+const start = async (html: string, options?: Parameters<typeof launch>[0]) => {
+  const extension = await launch(options);
   const { answer, answerFile, askButton, card, field, show, tab } = extension;
   await show(FILES, html);
   /** Opens the box for a line and types, without sending it. */
@@ -69,11 +70,15 @@ const start = async (html: string) => {
   };
 };
 
-/** Everything the browser keeps until it closes. */
+/** Everything the browser keeps, on disk and until it closes. */
 const readStored = async ({
   worker,
 }: Pick<Awaited<ReturnType<typeof launch>>, "worker">) =>
-  JSON.stringify(await worker.evaluate("chrome.storage.session.get()"));
+  JSON.stringify(
+    await worker.evaluate(
+      "Promise.all([chrome.storage.local.get(), chrome.storage.session.get()])"
+    )
+  );
 
 /** Keeps the list from changing until the returned function is called. */
 const holdList = async ({
@@ -203,7 +208,7 @@ Why here?`);
   await expect(tab.getByRole("group")).toHaveCount(0);
   await expect(bar).toBeHidden();
   await expect(tab.locator("[data-pogo-asked]")).toHaveCount(0);
-  expect(await readStored({ worker })).toBe("{}");
+  expect(await readStored({ worker })).not.toContain("hello-world");
   await context.close();
 });
 
@@ -413,7 +418,7 @@ for (const [name, html, last, code] of [
       // biome-ignore lint/performance/noAwaitInLoops: first while it is open, then after a reload
       await next();
       await expect(card("line 5")).toHaveText(
-        "Asked on an earlier version, line 5See the codeWhy this?"
+        "Asked on another version, line 5See the codeWhy this?"
       );
       await expect(card("line 5").getByRole("link")).toHaveAttribute(
         "href",
@@ -481,6 +486,29 @@ test("shares one list between two tabs", async () => {
   await button("Done").click();
   await expect(bar).toBeHidden();
   await expect(other.getByRole("group")).toHaveCount(0);
+  await context.close();
+});
+
+test("opens T3 Code from the shortcut on another page after an edit that was not saved", async () => {
+  const { add, button, card, context, field, getDraft, pressShortcut, tab } =
+    await start(CLASSIC_SPLIT);
+  await add("new 11", "One?", "line 11");
+  await button("Edit question").click();
+  await field.fill("Two?");
+  const other = await context.newPage();
+  await other.goto(FILES);
+  await card("line 11", other)
+    .getByRole("button", { name: "Remove question" })
+    .click();
+  await expect(card("line 11", other)).toHaveCount(0);
+  await other.close();
+  await tab.bringToFront();
+  await tab.evaluate((address) => {
+    history.pushState(null, "", address);
+    document.querySelector("table")?.remove();
+  }, `${REPO}/pull/123`);
+  await expect(field).toHaveCount(0);
+  expect(await getDraft(pressShortcut)).toBeNull();
   await context.close();
 });
 
@@ -603,6 +631,98 @@ test("reads a file once for all questions about it", async () => {
   expect(await getDraft(() => button("Draft 2 in T3 Code").click())).toContain(
     `\n2. ${LAST_LINE}\nTwo?`
   );
+  await context.close();
+});
+
+test("reads a file once for two quick questions about it", async () => {
+  const { add, answer, answerCommits, context, waitForExact } =
+    await start(NEWER_UNIFIED);
+  const { promise: held, resolve: release } = Promise.withResolvers<void>();
+  const file = `${REPO}/blob/${HEAD}/src/after.ts`;
+  await answerCommits();
+  await answer(file, buildFilePage(NEW_CODE), { wait: held });
+  const reads: string[] = [];
+  context.on("request", (request) => {
+    if (request.url() === file) {
+      reads.push(file);
+    }
+  });
+  await add("added", "One?", "line 4");
+  await add("kept", "Two?", "line 5");
+  release();
+  await waitForExact(2);
+  expect(reads).toHaveLength(1);
+  await context.close();
+});
+
+test("keeps the list over an update, and stores nothing of the code", async () => {
+  const extension = await start(NEWER_UNIFIED);
+  const { add, answerCommits, bar, card, context, tab, update, waitForExact } =
+    extension;
+  await answerCommits();
+  await add("added", "Why add?", "line 4");
+  await waitForExact(1);
+  const file = "src/after.ts";
+  expect(JSON.parse(await readStored(extension))).toEqual([
+    {
+      questions: {
+        [`${REPO}/pull/123`]: {
+          isDrafted: false,
+          questions: [
+            {
+              about: { file, lines: "line 4", link: `${FILES}#diff-0bR4` },
+              exact: [
+                {
+                  file,
+                  lines: "line 4 at ddddddd",
+                  link: `${REPO}/blob/${HEAD}/${file}#L4`,
+                },
+              ],
+              id: expect.any(String),
+              position: 4,
+              text: "Why add?",
+            },
+          ],
+        },
+      },
+    },
+    { questions: "current" },
+  ]);
+
+  await update();
+  await add("kept", "Why keep?", "line 5");
+  await tab.reload();
+  await expect(bar.getByRole("status")).toHaveText("2 questions");
+  await expect(card("line 4")).toHaveText("Why add?");
+
+  // Chrome can also put an update in place as it starts, which ends the list.
+  await context
+    .serviceWorkers()
+    .at(-1)
+    ?.evaluate("chrome.runtime.onStartup.dispatch()");
+  await expect(tab.getByRole("group")).toHaveCount(0);
+  await expect(bar).toBeHidden();
+  await context.close();
+});
+
+test("starts without the old list after a restart, and keeps a new one", async () => {
+  const profile = test.info().outputPath("profile");
+  const first = await start(CLASSIC_SPLIT, { profile });
+  await first.add("new 11", "Old?", "line 11");
+  await first.context.close();
+
+  const { add, bar, card, context, tab, worker } = await start(CLASSIC_SPLIT, {
+    profile,
+  });
+  // Pogo is installed anew here, so this stands in for what Chrome says when it starts.
+  const startUp = () => worker.evaluate("chrome.runtime.onStartup.dispatch()");
+  await add("new 13", "New?", "line 13");
+  await expect(bar.getByRole("status")).toHaveText("1 question");
+  await expect(card("line 11")).toHaveCount(0);
+  await startUp();
+  await tab.reload();
+  await expect(card("line 13")).toBeVisible();
+  expect(await readStored({ worker })).not.toContain("Old?");
   await context.close();
 });
 

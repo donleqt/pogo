@@ -232,6 +232,9 @@ test("turns the review count on and off", async () => {
       `chrome.permissions.contains({ origins: ["https://github.com/*"] })`
     );
 
+  const help = tab.getByText("The keyboard shortcut runs the first one");
+  await expect(help).toHaveText("The keyboard shortcut runs the first one.");
+
   // Stands in for the user pressing Deny, which no test can click.
   await tab.evaluate("chrome.permissions.request = async () => false");
   await toggle.click();
@@ -243,6 +246,9 @@ test("turns the review count on and off", async () => {
   await tab.reload();
   await toggle.click();
   await expect(toggle).toBeChecked();
+  await expect(help).toHaveText(
+    "The keyboard shortcut runs the first one, unless you have lines selected."
+  );
   await expectBadge("3");
   expect(new Set(github.requests)).toEqual(
     new Set([
