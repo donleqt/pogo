@@ -164,39 +164,75 @@ for (const end of ["finish", "stop"] as const) {
   });
 }
 
-test("keeps the answer while the thread goes on, and loads the thread no more", async () => {
+/** Counts how often the whole thread was loaded. */
+const countLoads = ({ requests }: Awaited<ReturnType<typeof startT3Code>>) =>
+  requests.filter((request) => request.endsWith("/transcript")).length;
+
+test("loads the thread only for an answer that it shows and does not have", async () => {
   const { answer, button, close, message, readAgain, status, t3Code, tab } =
     await start();
-  const countLoads = () =>
-    t3Code.requests.filter((request) => request.endsWith("/transcript")).length;
+  /** Opens another page without a page load, as GitHub does. */
+  const open = (path: string) =>
+    tab.evaluate(
+      (next) => history.pushState(null, "", next),
+      `/octo-org/hello-world/pull/123${path}`
+    );
+  /** Changes the thread and lets Pogo look, which should load nothing. */
+  const expectNoLoad = async () => {
+    const loads = countLoads(t3Code);
+    const asked = t3Code.requests.length;
+    t3Code.askUser();
+    await readAgain();
+    await tab.waitForTimeout(500);
+    expect(t3Code.requests.length).toBeGreaterThan(asked);
+    expect(countLoads(t3Code)).toBe(loads);
+  };
+  await open("");
+  t3Code.send("Something else.");
+  await expectNoLoad();
+
+  await open("/files");
   t3Code.send(message);
   t3Code.finish("First.");
   await expect(status).toHaveText("Answered");
   t3Code.send("And the docs?");
+  await expectNoLoad();
+  await open("");
+  await expectNoLoad();
+  await open("/files");
+  await expectNoLoad();
+  await expect(status).toHaveText("Answered");
+  await button("Show answer").click();
+  await expect(answer).toHaveText("First.");
+  await close();
+});
+
+test("loads a stopped thread again only for a new run", async () => {
+  const { answer, button, close, message, readAgain, status, t3Code, tab } =
+    await start();
+  t3Code.send(message);
+  t3Code.stop();
+  await expect(status).toHaveText("Stopped");
+  t3Code.send("And the docs?");
   await readAgain();
   await tab.waitForTimeout(500);
-  const loads = countLoads();
+  const loads = countLoads(t3Code);
   const asked = t3Code.requests.length;
   // The thread changes with everything the agent does.
   t3Code.askUser();
-  await readAgain();
-  await tab.waitForTimeout(500);
-  t3Code.askUser();
-  await tab.waitForTimeout(5500);
+  await tab.waitForTimeout(3500);
   expect(t3Code.requests.length).toBeGreaterThan(asked);
-  expect(countLoads()).toBe(loads);
-  await expect(status).toHaveText("Answered");
+  expect(countLoads(t3Code)).toBe(loads);
 
-  // The questions can still be sent again.
+  // The questions can be sent again.
   const begin = t3Code.queue(message);
   await readAgain();
   await tab.waitForTimeout(500);
   t3Code.finish("Those too.");
   await readAgain();
   await tab.waitForTimeout(500);
-  await expect(status).toHaveText("Answered");
+  await expect(status).toHaveText("Stopped");
   begin();
-  await readAgain();
   await expect(status).toHaveText("Working");
   t3Code.finish("Second.");
   await expect(status).toHaveText("Answered");

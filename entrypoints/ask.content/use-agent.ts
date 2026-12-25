@@ -27,24 +27,23 @@ export const useAgent = (
   // The questions can be other ones by now, drafted in another tab.
   const answer =
     isDrafted && seen?.draftedAt === draftedAt ? (seen?.answer ?? null) : null;
+  /** Whether the page still needs the answer. It takes a whole thread to find, so not for a page that does not show it. */
+  const asks =
+    view === "code" &&
+    isDrafted &&
+    draftedAt !== undefined &&
+    answer?.status !== "done";
 
   /** Shows what the agent does now, and says how long that holds. */
   const show = useEffectEvent((next: Look) => {
-    const isSame = next.draftedAt === draftedAt;
-    // An answer that is here stays, also when T3 Code is closed.
-    const isKept =
-      isSame && answer?.status === "done" && next.answer?.status === "unsent";
-    setSeen({
-      ...next,
-      answer: isKept ? answer : next.answer,
-      at: Date.now(),
-    });
+    // What is known of an answer stays when the page did not ask for it.
+    const { answer: found, draftedAt: foundFor } = next.answer
+      ? next
+      : (seen ?? next);
+    setSeen({ ...next, answer: found, at: Date.now(), draftedAt: foundFor });
     if (
-      view === "code" &&
-      isDrafted &&
-      draftedAt !== undefined &&
-      !isKept &&
-      !(isSame && next.answer?.status === "done")
+      asks &&
+      !(next.draftedAt === draftedAt && next.answer?.status === "done")
     ) {
       return PAUSES.asked;
     }
@@ -60,11 +59,11 @@ export const useAgent = (
     }
     isLooking.current = true;
     const next: Look | null = await browser.runtime
-      .sendMessage({ page, type: "agent" } satisfies WorkerRequest)
+      .sendMessage({ asks, page, type: "agent" } satisfies WorkerRequest)
       // Chrome can end the background script meanwhile, which says nothing about the connection.
       .catch(() => ({
         agent: seen?.agent ?? null,
-        answer: isDrafted ? { status: "unsent" } : null,
+        answer: asks ? { status: "unsent" } : null,
         draftedAt,
       }));
     isLooking.current = false;

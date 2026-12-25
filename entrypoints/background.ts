@@ -75,7 +75,10 @@ export default defineBackground(() => {
           message ? [label] : []
         );
       case "agent":
-        return readAgent(request.page, await readQuestions(request.page));
+        return readAgent(
+          request.page,
+          request.asks ? await readQuestions(request.page) : undefined
+        );
       case "change":
         return changeQuestions(request.page, request.change);
       case "draftList":
