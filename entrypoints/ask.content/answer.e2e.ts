@@ -169,8 +169,17 @@ const countLoads = ({ requests }: Awaited<ReturnType<typeof startT3Code>>) =>
   requests.filter((request) => request.endsWith("/transcript")).length;
 
 test("loads the thread only for an answer that it shows and does not have", async () => {
-  const { answer, button, close, message, readAgain, status, t3Code, tab } =
-    await start();
+  const {
+    answer,
+    button,
+    close,
+    message,
+    readAgain,
+    show,
+    status,
+    t3Code,
+    tab,
+  } = await start();
   /** Opens another page without a page load, as GitHub does. */
   const open = (path: string) =>
     tab.evaluate(
@@ -204,6 +213,10 @@ test("loads the thread only for an answer that it shows and does not have", asyn
   await expect(status).toHaveText("Answered");
   await button("Show answer").click();
   await expect(answer).toHaveText("First.");
+
+  // A new page hears of the draft during its first look, and asks for the answer right after.
+  await show(FILES, NEWER_UNIFIED);
+  await expect(status).toHaveText("Answered", { timeout: 2000 });
   await close();
 });
 

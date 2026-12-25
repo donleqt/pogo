@@ -316,14 +316,14 @@ const PullRequestQuestions = ({
     );
   };
 
-  /** Whether the questions have the corner. An open box takes their place, and the status stays. */
+  /** Whether the questions have the corner. An open box takes the place of all of it, because its buttons can be in the same corner. */
   const hasBar =
     places !== null &&
     (list.questions.length > 0 || note.trim() !== "" || isWriting) &&
     step === "button" &&
     !editing;
   const getCornerUse = () => {
-    if (isAway) {
+    if (editing || step !== "button") {
       return "nothing";
     }
     if (!hasBar) {

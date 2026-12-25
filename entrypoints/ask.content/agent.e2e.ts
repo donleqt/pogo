@@ -240,7 +240,13 @@ test("gives its corner to the listed questions, with the status on top", async (
     await start({ address: FILES, html: NEWER_UNIFIED });
   await pill.click();
   await expect(panel).toBeVisible();
+  await tab.keyboard.press("Escape");
   await tab.getByText("added", { exact: true }).click({ clickCount: 3 });
+  await askButton.click();
+  // Its buttons can be in the same corner.
+  await expect(pill).toHaveCount(0);
+  await tab.keyboard.press("Escape");
+  await expect(pill).toBeVisible();
   await askButton.click();
   await field.fill("Why add?");
   await tab.keyboard.press("Enter");

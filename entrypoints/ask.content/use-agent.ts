@@ -35,7 +35,7 @@ export const useAgent = (
     answer?.status !== "done";
 
   /** Shows what the agent does now, and says how long that holds. */
-  const show = useEffectEvent((next: Look) => {
+  const show = useEffectEvent((next: Look, asked: boolean) => {
     // What is known of an answer stays when the page did not ask for it.
     const { answer: found, draftedAt: foundFor } = next.answer
       ? next
@@ -45,7 +45,8 @@ export const useAgent = (
       asks &&
       !(next.draftedAt === draftedAt && next.answer?.status === "done")
     ) {
-      return PAUSES.asked;
+      // The page can hear of a draft during the look.
+      return asked ? PAUSES.asked : 0;
     }
     return next.agent?.status === "working" || next.agent?.status === "needsYou"
       ? PAUSES.busy
@@ -74,7 +75,7 @@ export const useAgent = (
       isOutdated.current = false;
       look();
     } else if (next) {
-      const pause = show(next);
+      const pause = show(next, asks);
       clearTimeout(timer.current);
       timer.current = setTimeout(() => look(), pause);
     } else {
