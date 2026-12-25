@@ -56,6 +56,12 @@ export const launch = async () => {
   };
 };
 
+/** Waits until Pogo runs on a new page. It has to see a drag from its start. */
+export const waitForPogo = async (tab: Page, line: string) => {
+  await tab.getByText(line, { exact: true }).selectText();
+  await expect(tab.getByRole("button", { name: "Ask agent" })).toBeVisible();
+};
+
 export const drag = async (tab: Page, from: string, to: string) => {
   // Dragging text that is already selected would move it.
   await tab.getByText("Description").click();
