@@ -1,7 +1,11 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
-import { FILES, REPO } from "../../test/ask-page";
-import { CLASSIC_SPLIT } from "../../test/diff-page";
+import { FILES, HEAD, NEW_CODE, REPO } from "../../test/ask-page";
+import {
+  buildFilePage,
+  CLASSIC_SPLIT,
+  NEWER_UNIFIED,
+} from "../../test/diff-page";
 import { holdList, readStored, selectLine, start } from "../../test/list-page";
 
 const LINE_11 = `src/first.ts, line 11: ${FILES}#diff-0aR11`;
@@ -190,6 +194,56 @@ test("drafts once on a second Enter, also while the question is being saved", as
   await context.close();
 });
 
+test("drafts the next question too when the one before is still being saved", async () => {
+  const extension = await start(CLASSIC_SPLIT);
+  const { composer, context, getDraft, tab, type } = extension;
+  await type("new 11", "One?");
+  const release = await holdList(extension);
+  // The second Enter would draft, but the user goes on to another question.
+  await tab.keyboard.press("Enter");
+  await tab.keyboard.press("Enter");
+  await type("new 12", "Two?");
+  await tab.keyboard.press("Enter");
+  await release();
+  await expect(composer).toBeFocused();
+  expect(context.pages()).toHaveLength(1);
+  expect(await getDraft(() => tab.keyboard.press("Enter"))).toBe(
+    `2 questions about this pull request.\n\n1. ${LINE_11}\nOne?\n\n2. ${LINE_12}\nTwo?`
+  );
+  await context.close();
+});
+
+test("drafts what is typed while the draft starts", async () => {
+  const extension = await start(CLASSIC_SPLIT);
+  const { add, context, getDraft, tab } = extension;
+  await add("new 11", "One?", "line 11");
+  await tab.keyboard.type("Be");
+  const release = await holdList(extension);
+  expect(
+    await getDraft(async () => {
+      await tab.keyboard.press("Enter");
+      await tab.waitForTimeout(100);
+      await tab.keyboard.type(" short.");
+      await release();
+    })
+  ).toBe(`About ${LINE_11}\n\nOne?\n\nBe short.`);
+  await context.close();
+});
+
+test("leaves the focus where the user went while the question is being saved", async () => {
+  const extension = await start(`<button>Review</button>${CLASSIC_SPLIT}`);
+  const { bar, button, context, tab, type } = extension;
+  await type("new 11", "One?");
+  const release = await holdList(extension);
+  await tab.keyboard.press("Enter");
+  await tab.keyboard.press("Shift+Tab");
+  await expect(button("Review")).toBeFocused();
+  await release();
+  await expect(bar).toBeVisible();
+  await expect(button("Review")).toBeFocused();
+  await context.close();
+});
+
 test("does not draft while Enter is held", async () => {
   const extension = await start(CLASSIC_SPLIT);
   const { composer, context, tab, type } = extension;
@@ -301,6 +355,41 @@ test("edits and removes questions from the composer", async () => {
   expect(await getDraft(() => tab.keyboard.press("Enter"))).toBe(
     `About ${LINE_11}\n\nAgain?\n\nBe short.`
   );
+  await context.close();
+});
+
+test("keeps the box of a question in view while its code is read again", async () => {
+  const {
+    add,
+    answer,
+    answerCommits,
+    bar,
+    card,
+    context,
+    field,
+    tab,
+    waitForExact,
+  } = await start(
+    `<div style="height: 250vh"></div>${NEWER_UNIFIED}<div style="height: 200vh"></div>`
+  );
+  await answerCommits();
+  await add("added", "One?", "line 4");
+  await waitForExact(1);
+  const { promise: held, resolve: release } = Promise.withResolvers<void>();
+  const file = `${REPO}/blob/${HEAD}/src/after.ts`;
+  await answer(file, buildFilePage(NEW_CODE), { wait: held });
+  await tab.reload();
+  await tab.evaluate(() => scrollTo(0, 0));
+  await bar.getByRole("button", { name: "Edit question" }).click();
+  await expect(field).toBeFocused();
+  await expect(field).toBeInViewport({ ratio: 1 });
+  const read = tab.waitForResponse(file);
+  release();
+  await read;
+  await tab.waitForTimeout(300);
+  await expect(field).toBeInViewport({ ratio: 1 });
+  await tab.keyboard.press("Enter");
+  await expect(card("line 4")).toHaveCount(1);
   await context.close();
 });
 
@@ -437,12 +526,32 @@ test("counts the text in what one draft can hold", async () => {
   expect(
     await getDraft(() => tab.keyboard.press("ControlOrMeta+Enter"))
   ).toHaveLength(8000);
+
+  // Without a question there is nothing to draft either.
+  await tab.bringToFront();
+  await button("Edit questions").click();
+  await bar.getByRole("button", { name: "Remove question" }).click();
+  await selectLine(tab, "new 13");
+  await askButton.click();
+  await expect(field).toHaveAttribute(
+    "placeholder",
+    "No room for a question. Cancel, then shorten your text."
+  );
+  await expect(
+    tab.getByRole("button", { name: "Draft in T3 Code" })
+  ).toBeDisabled();
+  await tab.keyboard.press("ControlOrMeta+Enter");
+  await expect(field).toBeVisible();
+  await button("Cancel").click();
+  await composer.fill("Fine");
+  await add("new 13", "Two?", "line 13");
   await context.close();
 });
 
-test("says so when another tab took the room for the text", async () => {
+/** Writes 5000 characters under a question while another tab adds one as long. */
+const fillTwice = async () => {
   const extension = await start(CLASSIC_SPLIT);
-  const { add, bar, button, composer, context, tab } = extension;
+  const { add, bar, composer, context, tab } = extension;
   await add("new 11", "One?", "line 11");
   const other = await context.newPage();
   await other.goto(FILES);
@@ -457,6 +566,11 @@ test("says so when another tab took the room for the text", async () => {
   await composer.fill("z".repeat(5000));
   await release();
   await expect(bar.getByRole("listitem")).toHaveCount(2);
+  return { ...extension, other };
+};
+
+test("says so when another tab took the room for the text", async () => {
+  const { bar, button, composer, context } = await fillTwice();
   await expect(bar.getByRole("status")).toHaveText(
     "Too long for one draft. Shorten it or remove a question."
   );
@@ -466,5 +580,24 @@ test("says so when another tab took the room for the text", async () => {
   expect(context.pages()).toHaveLength(2);
   await composer.fill("Fine");
   await expect(button("Draft 2 in T3 Code")).toBeEnabled();
+  await context.close();
+});
+
+test("forgets with Done also the text that never fit", async () => {
+  const { bar, button, composer, context, getDraft, other, tab } =
+    await fillTwice();
+  await getDraft(() =>
+    other
+      .locator("pogo-questions")
+      .getByRole("button", { name: "Draft 2 in T3 Code" })
+      .click()
+  );
+  await tab.bringToFront();
+  await button("Done").click();
+  await expect(bar).toBeHidden();
+  await tab.reload();
+  await expect(tab.getByText("new 11")).toBeVisible();
+  await tab.waitForTimeout(300);
+  await expect(composer).toHaveCount(0);
   await context.close();
 });

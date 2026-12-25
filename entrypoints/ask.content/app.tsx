@@ -42,9 +42,10 @@ const PullRequestQuestions = ({
 }: Props & { page: PullRequest }) => {
   /** A listed question with the text it is getting. Its box covers the one for a new question. */
   const [editing, setEditing] = useState<Question | null>(null);
-  const isBusy = useRef<boolean>(false);
-  /** Whether Enter was pressed again while a question was being saved. */
-  const draftsNext = useRef<boolean>(false);
+  /** Whether its box opened over the page. It stays there, because its lines may be out of view. */
+  const [opensAway, setOpensAway] = useState(false);
+  /** The question that is being saved, and whether the list is drafted after it. */
+  const saving = useRef<{ drafts: boolean; key: string } | null>(null);
   const questions = useQuestions(ctx, page);
   const { change, list, note, places, setNote } = questions;
   const agent = useAnswer(page, list);
@@ -86,7 +87,10 @@ const PullRequestQuestions = ({
       questions,
     });
 
-  const isAway = editing !== null && places?.[editing.id] === "gone";
+  const isAway =
+    editing !== null &&
+    places !== null &&
+    (opensAway || places[editing.id] === "gone");
   const place = useEffectEvent(() => {
     placement.place({
       box:
@@ -149,19 +153,6 @@ const PullRequestQuestions = ({
     };
   }, []);
 
-  /** Runs one step at a time, because a double click would do it twice. */
-  const once = async (run: () => Promise<unknown>) => {
-    if (isBusy.current) {
-      return;
-    }
-    isBusy.current = true;
-    try {
-      await run();
-    } finally {
-      isBusy.current = false;
-    }
-  };
-
   const openThread = () =>
     browser.runtime.sendMessage({
       page,
@@ -176,24 +167,33 @@ const PullRequestQuestions = ({
     questions.draft();
   };
 
-  /** Saves the open question. A second Enter that comes before that is done is meant for the composer. */
-  const add = (save: () => Promise<boolean>, byKey: boolean) => {
+  /** Saves the open question once, also on a double click. A second Enter that comes before that is done is meant for the composer. */
+  const finish = async (
+    key: string,
+    save: () => Promise<boolean>,
+    { byKey = false, drafts = false }
+  ) => {
     toField.current = true;
-    if (isBusy.current) {
-      draftsNext.current ||= byKey;
+    if (saving.current?.key === key) {
+      saving.current.drafts ||= byKey || drafts;
       return;
     }
-    draftsNext.current = false;
-    once(async () => {
-      if ((await save()) && draftsNext.current) {
+    const own = { drafts, key };
+    saving.current = own;
+    const isSaved = await save();
+    // The user can be at the next question by now, which goes in the same draft.
+    if (saving.current === own) {
+      saving.current = null;
+      if (isSaved && own.drafts) {
         draftList();
       }
-    });
+    }
   };
 
   const editQuestion = async (question: Question) => {
     if (await closeEdit()) {
       setEditing(question);
+      setOpensAway(places?.[question.id] === "gone");
       typing.current = true;
     }
   };
@@ -217,20 +217,14 @@ const PullRequestQuestions = ({
         },
         question.about
       )}
-      onAdd={(byKey) => add(closeEdit, byKey)}
+      onAdd={(byKey) => finish(question.id, closeEdit, { byKey })}
       onChange={(text) => setEditing({ ...question, text })}
-      onClose={() => add(closeEdit, false)}
+      onClose={() => finish(question.id, closeEdit, {})}
       onDone={() => {
         toField.current = true;
         setEditing(null);
       }}
-      onDraft={() =>
-        once(async () => {
-          if (await closeEdit()) {
-            draftList();
-          }
-        })
-      }
+      onDraft={() => finish(question.id, closeEdit, { drafts: true })}
       question={question.text}
       status={
         isAway ? `${question.about.file}, ${question.about.lines}` : undefined
@@ -243,25 +237,30 @@ const PullRequestQuestions = ({
       return null;
     }
     const waiting = getWaiting(list);
+    const count = waiting.questions.length;
     const full = isFull(waiting, selection);
     return (
       <AskBox
         draftLabel={
-          step === "failed"
-            ? "Try again"
-            : nameDraft(waiting.questions.length + (full ? 0 : 1))
+          step === "failed" ? "Try again" : nameDraft(count + (full ? 0 : 1))
         }
-        isFull={full}
+        fullOf={full ? (count > 0 && "questions") || "text" : undefined}
         lines={selection.lines}
         maxLength={getRoom(waiting, selection)}
-        onAdd={(byKey) => add(() => asking.add(selection, "question"), byKey)}
+        onAdd={(byKey) =>
+          finish(selection.link, () => asking.add(selection, "question"), {
+            byKey,
+          })
+        }
         onChange={(text) => {
           asking.setText(text);
           asking.setStep("question");
         }}
         onClose={() => {
           asking.setStep("button");
-          draftsNext.current = false;
+          if (saving.current) {
+            saving.current.drafts = false;
+          }
           toField.current = false;
           typing.current = false;
           selectAgain(selection);
@@ -272,11 +271,11 @@ const PullRequestQuestions = ({
           typing.current = false;
         }}
         onDraft={() =>
-          once(async () => {
-            if (full || (await asking.add(selection, "failed"))) {
-              draftList();
-            }
-          })
+          finish(
+            selection.link,
+            async () => full || asking.add(selection, "failed"),
+            { drafts: true }
+          )
         }
         question={asking.text}
         status={step === "failed" ? "T3 Code did not open" : undefined}
@@ -355,7 +354,11 @@ const PullRequestQuestions = ({
             }
             list={list}
             note={note}
-            onDone={() => change({ type: "clear" })}
+            onDone={() => {
+              // Also what did not fit in the draft.
+              setNote(null);
+              change({ type: "clear" });
+            }}
             onDraft={draftList}
             onEdit={() => {
               toField.current = true;

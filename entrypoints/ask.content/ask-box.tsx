@@ -6,6 +6,11 @@ import { useKeys } from "./use-keys";
 
 const IS_MAC = navigator.platform.startsWith("Mac");
 
+const FULL = {
+  questions: "This draft is full",
+  text: "No room for a question. Cancel, then shorten your text.",
+};
+
 export const nameDraft = (count: number) =>
   count > 1 ? `Draft ${count} in T3 Code` : "Draft in T3 Code";
 
@@ -37,7 +42,7 @@ export const AskButton = ({
 export const AskBox = ({
   addLabel = "Add",
   draftLabel = nameDraft(1),
-  isFull = false,
+  fullOf,
   lines,
   maxLength,
   onAdd,
@@ -50,8 +55,8 @@ export const AskBox = ({
 }: {
   addLabel?: string;
   draftLabel?: string;
-  /** Whether the draft has no room for this question, only for those that wait. */
-  isFull?: boolean;
+  /** What leaves no room for this question in the draft. Listed questions can still be drafted. */
+  fullOf?: "questions" | "text" | undefined;
   lines: string;
   maxLength?: number;
   /** Puts the question on the list, or its new text. `byKey` when Enter was pressed for it. */
@@ -69,10 +74,12 @@ export const AskBox = ({
   const box = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const isBlocked =
-    isFull ||
+    fullOf !== undefined ||
     !question.trim() ||
     // A kept question can be too long once it is about other lines.
     (maxLength !== undefined && question.length > maxLength);
+
+  const canDraft = fullOf === "questions" || !isBlocked;
 
   useKeys(
     () => box.current,
@@ -92,7 +99,7 @@ export const AskBox = ({
         if (event.repeat) {
           return;
         }
-        if (toDraft && (isFull || !isBlocked)) {
+        if (toDraft && canDraft) {
           onDraft();
         } else if (!(toDraft || isBlocked)) {
           onAdd(true);
@@ -124,8 +131,8 @@ export const AskBox = ({
         className="max-h-60"
         maxLength={maxLength}
         onChange={(event) => onChange(event.target.value)}
-        placeholder={isFull ? "This draft is full" : `Ask about ${lines}`}
-        readOnly={isFull}
+        placeholder={fullOf ? FULL[fullOf] : `Ask about ${lines}`}
+        readOnly={fullOf !== undefined}
         ref={field}
         value={question}
       />
@@ -137,7 +144,7 @@ export const AskBox = ({
           Cancel
         </Button>
         <Button
-          disabled={isBlocked && !isFull}
+          disabled={!canDraft}
           onClick={onDraft}
           size="sm"
           variant="outline"

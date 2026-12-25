@@ -68,7 +68,10 @@ export const usePlacement = (host: HTMLElement) => {
       "focusout",
       ({ relatedTarget }) => {
         // Nothing takes the focus when GitHub redraws the lines, so the box gets it back.
-        typing.current &&= !relatedTarget;
+        if (relatedTarget) {
+          typing.current = false;
+          toField.current = false;
+        }
       },
       { signal }
     );

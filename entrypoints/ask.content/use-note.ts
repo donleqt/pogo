@@ -18,13 +18,17 @@ export const useNote = (
   };
 
   /** Saves what was typed. Resolves to false when that does not work, or when one draft cannot hold it. */
-  const saveNote = async () => {
+  const saveNote = async (): Promise<boolean> => {
     const note = latest.current;
     if (note === null) {
       return true;
     }
     const isSaved = (await change({ note, type: "note" }))?.note === note;
-    if (isSaved && latest.current === note) {
+    if (isSaved && latest.current !== note) {
+      // The user typed on meanwhile.
+      return saveNote();
+    }
+    if (isSaved) {
       setNote(null);
     }
     return isSaved;

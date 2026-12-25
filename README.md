@@ -70,9 +70,10 @@ change" for GitHub. Pogo then does three things there:
 
 - Its script loads on GitHub pages and does nothing outside pull requests. On a
   pull request it reads which lines you select and draws its own button, box
-  and list of questions. The drafted message names the files and the lines,
-  links to them and has the questions and the text you type, never the code.
-  Pogo never posts to GitHub.
+  and list of questions. What you type there is part of the page, so GitHub
+  could read it. The drafted message names the files and the lines, links to
+  them and has the questions and the text you type, never the code. Pogo never
+  posts to GitHub.
 - When you ask about lines, it reads from GitHub which commits the diff compares
   and the file you ask about, to link to the exact commit. When you load a pull
   request that still shows your questions, it reads their files again, to show
