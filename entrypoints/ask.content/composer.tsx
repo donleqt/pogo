@@ -164,10 +164,8 @@ export const Composer = ({
   return (
     <form
       className="flex w-full flex-col gap-2"
-      onSubmit={(event) => {
-        event.preventDefault();
-        onDraft();
-      }}
+      // A script on the page can submit a form in the user's name, so only the button and the keys draft.
+      onSubmit={(event) => event.preventDefault()}
     >
       {questions.length > 0 ? (
         <ol
@@ -197,7 +195,7 @@ export const Composer = ({
         />
         <Button
           disabled={questions.length === 0 || isTooLong(note, questions)}
-          type="submit"
+          onClick={onDraft}
         >
           {isFailed ? "Try again" : nameDraft(questions.length)}
           <CornerDownLeftIcon className="opacity-70" />

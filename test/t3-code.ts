@@ -19,7 +19,7 @@ const buildItem = (item: object, position: number) => ({
 });
 
 /**
- * Starts a stand-in for T3 Code 0.1.17, with one thread linked to a pull
+ * Starts a stand-in for T3 Code 0.1.17, with one thread in use for a pull
  * request. Its answers have the shape of recorded ones, with made-up content.
  */
 export const startT3Code = async () => {
@@ -29,10 +29,14 @@ export const startT3Code = async () => {
   const row = {
     archivedAt: null,
     id: THREAD,
+    latestRunCompletedAt: null as string | null,
     latestRunId: null as string | null,
+    latestRunRequestedAt: null as string | null,
+    latestRunStartedAt: null as string | null,
     latestUserMessageAt: null as string | null,
     pendingRuntimeRequest: null as object | null,
     status: "idle",
+    title: "Speed up the cart",
     updatedAt: new Date().toISOString(),
   };
   const t3Code = {
@@ -56,6 +60,8 @@ export const startT3Code = async () => {
 
   const setStatus = (status: string, changes: Partial<typeof row> = {}) => {
     Object.assign(row, {
+      latestRunCompletedAt:
+        status === "running" ? null : new Date().toISOString(),
       latestRunId: runs.at(-1)?.id,
       pendingRuntimeRequest: null,
       status,
@@ -92,6 +98,20 @@ export const startT3Code = async () => {
       (request) =>
         isAllowed(request)
           ? [200, { items, threadId: THREAD, updatedAt: row.updatedAt }]
+          : [401, {}],
+    ],
+    [
+      `GET /api/orchestration/threads/${THREAD}/bounded`,
+      (request) =>
+        isAllowed(request)
+          ? [
+              200,
+              {
+                hasMoreHistory: false,
+                historyCursor: null,
+                projection: { visibleTurnItems: items },
+              },
+            ]
           : [401, {}],
     ],
     [
@@ -132,7 +152,12 @@ export const startT3Code = async () => {
       ({ number, repository }: { number: number; repository: string }) => ({
         threads:
           `${repository}#${number}` === t3Code.pullRequest
-            ? [{ archivedAt: null, id: THREAD }]
+            ? [
+                // The last changed one that is not put away is the one a link opens.
+                { archivedAt: new Date().toISOString(), id: randomUUID() },
+                { archivedAt: null, id: THREAD },
+                { archivedAt: null, id: randomUUID() },
+              ]
             : [],
       }),
     ],
@@ -188,7 +213,11 @@ export const startT3Code = async () => {
     runs.push({ id: nameRun(runs.length + 1), status: "running" });
     add({ createdBy: "user", startedAt, text: message, type: "user_message" });
     add({ text: "Let me look.", type: "assistant_message" });
-    setStatus("running", { latestUserMessageAt: startedAt });
+    setStatus("running", {
+      latestRunRequestedAt: startedAt,
+      latestRunStartedAt: startedAt,
+      latestUserMessageAt: startedAt,
+    });
   };
 
   server.listen(0, "127.0.0.1");
@@ -210,6 +239,15 @@ export const startT3Code = async () => {
     finish: (reply: string) => {
       add({ text: reply, type: "assistant_message" });
       setStatus("completed");
+    },
+    /** Moves the last run this many minutes to the past. */
+    goBack: (minutes: number) => {
+      const time = new Date(Date.now() - minutes * 60_000).toISOString();
+      Object.assign(row, {
+        latestRunCompletedAt: row.latestRunCompletedAt && time,
+        latestRunRequestedAt: time,
+        latestRunStartedAt: time,
+      });
     },
     port: (server.address() as AddressInfo).port,
     /** The user sends a message, and the agent starts. */

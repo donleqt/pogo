@@ -10,7 +10,10 @@ export const useKeys = (
 ) => {
   const take = useEffectEvent((event: KeyboardEvent) => {
     const element = getElement();
-    if (!(element && event.composedPath().includes(element))) {
+    // A script on the page can send keys too, but they are not the user's.
+    if (
+      !(event.isTrusted && element && event.composedPath().includes(element))
+    ) {
       return;
     }
     event.stopImmediatePropagation();

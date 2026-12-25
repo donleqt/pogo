@@ -26,7 +26,7 @@ import type {
   QuestionChange,
   QuestionList,
 } from "@/lib/question-list";
-import { NO_QUESTIONS } from "@/lib/question-list";
+import { getLeftover, NO_QUESTIONS } from "@/lib/question-list";
 import { useNote } from "./use-note";
 
 /** How long a draft waits for exact commits, in milliseconds. */
@@ -145,6 +145,7 @@ export const useQuestions = (ctx: ContentScriptContext, page: PullRequest) => {
         if (ctx.isValid) {
           const next =
             (await note.saveNote()) &&
+            ctx.isValid &&
             (await send({ page, type: "draftList" }));
           setIsFailed(!next);
           if (next) {
@@ -165,9 +166,11 @@ export const useQuestions = (ctx: ContentScriptContext, page: PullRequest) => {
       if (lookup) {
         known.current.set(question.id, lookup.shown);
       }
-      if (type === "add" && list.isDrafted) {
-        // This starts a new list, without what was typed for the old one.
-        note.setNote(null);
+      const before = note.note;
+      const startsOver = type === "add" && list.isDrafted;
+      if (startsOver) {
+        // The new list goes on with what is not in the draft.
+        note.setNote(getLeftover({ ...list, note: before }) || null);
       }
       const added = change({ question, type });
       if (lookup) {
@@ -195,11 +198,15 @@ export const useQuestions = (ctx: ContentScriptContext, page: PullRequest) => {
           })
         );
       }
-      return Boolean(
+      const isAdded = Boolean(
         (await added)?.questions.some(
           ({ id, text }) => id === question.id && text === question.text.trim()
         )
       );
+      if (startsOver && !isAdded) {
+        note.setNote(before || null);
+      }
+      return isAdded;
     },
   };
 };

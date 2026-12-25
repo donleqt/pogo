@@ -1,20 +1,15 @@
 import { cn } from "cn";
 import { PencilIcon } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
+import { AgentStatus } from "@/components/agent-status";
 import { Button } from "@/components/ui/button";
 import type { Question, QuestionList } from "@/lib/question-list";
-import { getNoteRoom } from "@/lib/question-list";
-import type { Answer } from "@/lib/t3-code";
+import { getLeftover, getNoteRoom } from "@/lib/question-list";
+import type { Agent, Answer } from "@/lib/t3-code";
+import { AgentLine } from "./agent-panel";
 import type { ComposerProps } from "./composer";
 import { Composer, isTooLong, useComposerKeys } from "./composer";
 import { Reply } from "./reply";
-
-const AGENT = {
-  done: { dot: "bg-success", text: "Answered" },
-  needsYou: { dot: "bg-warning", text: "Agent needs you" },
-  stopped: { dot: "bg-muted-foreground", text: "Agent stopped" },
-  working: { dot: "bg-info", text: "Agent is working" },
-};
 
 /** What keeps the composer from drafting, or from taking more. */
 const getProblem = (questions: Question[], note: string, isFailed: boolean) => {
@@ -51,8 +46,42 @@ const Waiting = ({
 };
 
 /** What the agent does. Nothing until the user sent the questions, or when Pogo cannot know. */
-const getAgent = (answer: Answer | null) =>
-  answer && answer.status !== "unsent" ? AGENT[answer.status] : null;
+const getStatus = (answer: Answer | null) =>
+  answer && answer.status !== "unsent" ? answer.status : null;
+
+/** Says what became of the draft, or what is wrong. It is there before it says something, so a screen reader hears it. */
+const BarStatus = ({
+  answer,
+  isFailed,
+  isShown,
+  list: { isDrafted, questions },
+  note,
+}: {
+  answer: Answer | null;
+  isFailed: boolean;
+  isShown: boolean;
+  list: QuestionList;
+  note: string;
+}) => {
+  const status = getStatus(answer);
+  return (
+    <span
+      className={cn(
+        isShown &&
+          (isDrafted
+            ? "px-1.5 font-semibold"
+            : "w-full has-[.sr-only]:absolute")
+      )}
+      role="status"
+    >
+      {isShown && isDrafted && status ? <AgentStatus status={status} /> : null}
+      {isShown && isDrafted && !status ? "Opened in T3 Code" : null}
+      {isShown && !isDrafted ? (
+        <Waiting isFailed={isFailed} note={note} questions={questions} />
+      ) : null}
+    </span>
+  );
+};
 
 const DraftedButtons = ({
   answer,
@@ -69,8 +98,8 @@ const DraftedButtons = ({
   onOpenThread: () => void;
   onToggle: () => void;
 }) => (
-  <div className="flex items-center gap-2">
-    {getAgent(answer) ? null : (
+  <div className="ml-auto flex items-center gap-2">
+    {getStatus(answer) ? null : (
       <Button
         aria-label="Edit questions"
         className="text-muted-foreground"
@@ -111,7 +140,9 @@ const DraftedButtons = ({
 
 /** Collects the listed questions for one draft, then shows what the agent does with them. Hidden, it stays on the page, so a screen reader says what it shows next. */
 export const QuestionBar = ({
+  agent,
   answer,
+  at,
   isFailed,
   isShown,
   list,
@@ -120,7 +151,11 @@ export const QuestionBar = ({
   onOpenThread,
   ...composer
 }: ComposerProps & {
+  /** What the agent does in the thread, also without these questions. */
+  agent: Agent | null;
   answer: Answer | null;
+  /** When Pogo last looked what the agent does. */
+  at: number;
   /** Whether the last draft did not open. */
   isFailed: boolean;
   isShown: boolean;
@@ -139,76 +174,69 @@ export const QuestionBar = ({
   }, [isShown]);
   /** The draft whose answer is open. The answer to another one never opens by itself. */
   const [opened, setOpened] = useState<number>();
-  const agent = getAgent(answer);
+  const leftover = getLeftover({ ...list, note: composer.note });
   const draft = list.draftedAt ?? 0;
   const reply = isShown && opened === draft && answer?.reply;
 
   return (
-    // Over GitHub's headers, but only as wide as it has to be.
-    <div className="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex flex-col items-center gap-2 px-2">
+    <div
+      className={cn(
+        "outline-none",
+        isShown
+          ? "bg-popover text-popover-foreground focus-visible:ring-ring/50 pointer-events-auto flex max-w-full flex-wrap items-center gap-2 rounded-xl border p-2 text-sm whitespace-nowrap shadow-lg focus-visible:ring-3"
+          : "absolute",
+        isShown && !list.isDrafted && "w-full max-w-135",
+        list.isDrafted && (reply || leftover) && "w-full max-w-100"
+      )}
+      ref={bar}
+      tabIndex={-1}
+    >
+      {isShown && !list.isDrafted && agent ? (
+        <p className="flex w-full items-center gap-2 px-1.5 font-semibold">
+          <AgentLine agent={agent} at={at} />
+        </p>
+      ) : null}
+      <BarStatus
+        answer={answer}
+        isFailed={isFailed}
+        isShown={isShown}
+        list={list}
+        note={composer.note}
+      />
       {reply ? (
         <section
           aria-label="Answer"
-          className="bg-popover text-popover-foreground focus-visible:ring-ring/50 pointer-events-auto max-h-[60vh] w-full max-w-lg overflow-y-auto rounded-xl border p-4 text-left text-sm wrap-anywhere whitespace-normal shadow-lg outline-none focus-visible:ring-3"
+          className="focus-visible:ring-ring/50 -mx-2 max-h-[60vh] w-[calc(100%+1rem)] overflow-y-auto border-y px-3.5 py-3 text-left wrap-anywhere whitespace-normal outline-none focus-visible:ring-3 focus-visible:ring-inset"
           // biome-ignore lint/a11y/noNoninteractiveTabindex: a long answer scrolls with the arrow keys
           tabIndex={0}
         >
           <Reply>{reply}</Reply>
         </section>
       ) : null}
-      <div
-        className={cn(
-          "outline-none",
-          isShown &&
-            "bg-popover text-popover-foreground focus-visible:ring-ring/50 pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-xl border p-2 text-sm whitespace-nowrap shadow-lg focus-visible:ring-3",
-          isShown && !list.isDrafted && "w-full max-w-xl",
-          list.isDrafted && !reply && "pl-3"
-        )}
-        ref={bar}
-        tabIndex={-1}
-      >
-        <span
-          className={cn(
-            "flex items-center gap-2",
-            list.isDrafted
-              ? reply && "sr-only"
-              : "w-full has-[.sr-only]:absolute"
-          )}
-          role="status"
-        >
-          {agent && isShown ? (
-            <span className={cn("size-2 rounded-full", agent.dot)} />
-          ) : null}
-          {isShown && list.isDrafted
-            ? (agent?.text ?? "Opened in T3 Code")
-            : null}
-          {isShown && !list.isDrafted ? (
-            <Waiting
-              isFailed={isFailed}
-              note={composer.note}
-              questions={list.questions}
-            />
-          ) : null}
-        </span>
-        {isShown && list.isDrafted ? (
-          <DraftedButtons
-            answer={answer}
-            isOpen={Boolean(reply)}
-            onDone={onDone}
-            onEdit={onEdit}
-            onOpenThread={onOpenThread}
-            onToggle={() => setOpened(reply ? undefined : draft)}
-          />
-        ) : null}
-        {isShown && !list.isDrafted ? (
-          <Composer
-            bar={bar}
-            isFailed={isFailed}
-            questions={list.questions}
-            {...composer}
-          />
-        ) : null}
-      </div>
+      {isShown && leftover ? (
+        <p className="max-h-28 w-full overflow-y-auto px-1.5 wrap-anywhere whitespace-pre-wrap">
+          <span className="text-muted-foreground">Not in the draft: </span>
+          {leftover}
+        </p>
+      ) : null}
+      {isShown && list.isDrafted ? (
+        <DraftedButtons
+          answer={answer}
+          isOpen={Boolean(reply)}
+          onDone={onDone}
+          onEdit={onEdit}
+          onOpenThread={onOpenThread}
+          onToggle={() => setOpened(reply ? undefined : draft)}
+        />
+      ) : null}
+      {isShown && !list.isDrafted ? (
+        <Composer
+          bar={bar}
+          isFailed={isFailed}
+          questions={list.questions}
+          {...composer}
+        />
+      ) : null}
     </div>
   );
 };

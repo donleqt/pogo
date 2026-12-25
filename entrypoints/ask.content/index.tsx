@@ -23,6 +23,19 @@ const PAGE_EVENTS = [
   "pointerup",
 ];
 
+/** Lets only the user press Pogo's buttons, and no script on the page. Assistive technology counts as the user. */
+const takeOnlyUser = (root: ShadowRoot | null) =>
+  root?.addEventListener(
+    "click",
+    (event) => {
+      if (!event.isTrusted) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+    },
+    { capture: true }
+  );
+
 export default defineContentScript({
   main: async (ctx) => {
     const mark = new CSSStyleSheet();
@@ -81,14 +94,16 @@ export default defineContentScript({
         style.replaceSync(
           host.shadowRoot?.querySelector("style")?.textContent ?? ""
         );
+        takeOnlyUser(host.shadowRoot);
         const root = createRoot(container);
         root.render(
           <App
             createHost={() => {
               const element = document.createElement("pogo-questions");
-              element
-                .attachShadow({ mode: "open" })
-                .adoptedStyleSheets.push(style);
+              const shadow = element.attachShadow({ mode: "open" });
+              shadow.adoptedStyleSheets.push(style);
+              // Before React listens there.
+              takeOnlyUser(shadow);
               for (const type of PAGE_EVENTS) {
                 element.addEventListener(type, (event) =>
                   event.stopPropagation()

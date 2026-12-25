@@ -21,7 +21,14 @@ const LINK = "https://app.t3.codes/new?pr=octo-org/hello-world/123";
 export const launch = async (start?: Parameters<typeof launchExtension>[0]) => {
   const extension = await launchExtension(start);
   await extension.switchAccess(true);
-  const { context, tab } = extension;
+  const { context, tab, worker } = extension;
+  /** Runs code where Pogo's script on the page runs. */
+  const runBesidePogo = (code: string) =>
+    worker.evaluate(`
+      chrome.tabs.query({ url: "https://github.com/*" }).then(([{ id }]) =>
+        chrome.scripting.executeScript({ func: async () => { ${code} }, target: { tabId: id } })
+      )
+    `);
   return {
     ...extension,
     askButton: tab.getByRole("button", { name: "Ask agent" }),
@@ -53,6 +60,13 @@ export const launch = async (start?: Parameters<typeof launchExtension>[0]) => {
       await thread.close();
       return message;
     },
+    runBesidePogo,
+    /** Stands in for another tab in front, which Playwright does not let the page notice. */
+    setHidden: (isHidden: boolean) =>
+      runBesidePogo(`
+        Object.defineProperty(document, "hidden", { configurable: true, value: ${isHidden} });
+        document.dispatchEvent(new Event("visibilitychange"));
+      `),
     /** What the box says about its draft. */
     status: tab.locator("pogo-ask").getByRole("status"),
   };

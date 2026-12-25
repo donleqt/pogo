@@ -12,17 +12,27 @@ import type { PageRequest, WorkerRequest } from "@/lib/ask";
 import type { PullRequest } from "@/lib/page-context";
 import { readDiffPage, readPage, selectAgain } from "@/lib/page-context";
 import type { Question } from "@/lib/question-list";
-import { getRoom, getWaiting, isFull } from "@/lib/question-list";
+import { getLeftover, getRoom, getWaiting, isFull } from "@/lib/question-list";
+import { AgentCorner, CORNER } from "./agent-corner";
 import { AskBox, AskButton, nameDraft } from "./ask-box";
 import { Host } from "./host";
 import { QuestionBar } from "./question-bar";
 import { QuestionCard } from "./question-card";
-import { useAnswer } from "./use-answer";
+import type { View } from "./use-agent";
+import { useAgent } from "./use-agent";
 import { useNewQuestion } from "./use-new-question";
 import { BAR, usePlacement } from "./use-placement";
 import { useQuestions } from "./use-questions";
 import { useSecondClick } from "./use-second-click";
 import { useShortcut } from "./use-shortcut";
+
+/** Finds out what the user looks at, for somebody who follows this pull request. */
+const readView = ({ url }: PullRequest): View => {
+  if (readPage(location.href)?.url !== url) {
+    return "elsewhere";
+  }
+  return readDiffPage(location.href) ? "code" : "other";
+};
 
 interface Props {
   /** Makes an element for a card or the bar. */
@@ -40,7 +50,8 @@ const PullRequestQuestions = ({
   host,
   page,
   shortcut,
-}: Props & { page: PullRequest }) => {
+  view,
+}: Props & { page: PullRequest; view: View }) => {
   /** A listed question with the text it is getting. Its box covers the one for a new question. */
   const [editing, setEditing] = useState<Question | null>(null);
   /** Whether its box opened over the page. It stays there, because its lines may be out of view. */
@@ -51,7 +62,7 @@ const PullRequestQuestions = ({
   const saving = useRef<{ drafts: boolean; key: string } | null>(null);
   const questions = useQuestions(ctx, page);
   const { change, list, note, places, setNote } = questions;
-  const agent = useAnswer(page, list);
+  const { agent, answer, at } = useAgent(page, list, view);
   const { elements, isDark, toField, typing, ...placement } =
     usePlacement(host);
   useSecondClick();
@@ -82,7 +93,8 @@ const PullRequestQuestions = ({
           closeEdit();
         }
       },
-      onTypedOn: (rest) => setNote((list.isDrafted ? "" : note) + rest),
+      onTypedOn: (rest) =>
+        setNote((getWaiting({ ...list, note }).note ?? "") + rest),
       onUpdate: () => {
         questions.check();
         place();
@@ -141,24 +153,25 @@ const PullRequestQuestions = ({
     }
   });
   useEffect(() => {
-    const answer = (
+    const reply = (
       request: PageRequest,
       _: unknown,
-      reply: (opened: boolean) => void
+      send: (opened: boolean) => void
     ) => {
       if (request === "open") {
-        reply(open());
+        send(open());
       }
     };
-    browser.runtime.onMessage.addListener(answer);
+    browser.runtime.onMessage.addListener(reply);
     return () => {
       leave();
-      browser.runtime.onMessage?.removeListener(answer);
+      browser.runtime.onMessage?.removeListener(reply);
     };
   }, []);
 
-  const openThread = () =>
+  const openThread = (action?: string) =>
     browser.runtime.sendMessage({
+      action,
       page,
       type: "openThread",
     } satisfies WorkerRequest);
@@ -166,7 +179,6 @@ const PullRequestQuestions = ({
   const draftList = () => {
     // A half-written question keeps its text, as with Escape.
     asking.setStep("button");
-    toField.current = true;
     place();
     questions.draft();
   };
@@ -304,6 +316,23 @@ const PullRequestQuestions = ({
     );
   };
 
+  /** Whether the questions have the corner. An open box takes the place of all of it, because its buttons can be in the same corner. */
+  const hasBar =
+    places !== null &&
+    (list.questions.length > 0 || note.trim() !== "" || isWriting) &&
+    step === "button" &&
+    !editing;
+  const getCornerUse = () => {
+    // An edit that could not be saved stays open on pages without code, where its box is not shown.
+    if (view === "code" && (editing || step !== "button")) {
+      return "nothing";
+    }
+    if (!hasBar) {
+      return "status";
+    }
+    return list.isDrafted ? "answer" : "questions";
+  };
+
   return (
     <>
       <div className={cn("pogo font-sans", isDark && "dark")}>
@@ -330,7 +359,7 @@ const PullRequestQuestions = ({
             className={cn(
               "p-2",
               // In the place of the composer, which is hidden meanwhile.
-              isAway && "fixed inset-x-0 bottom-2 z-40 mx-auto max-w-xl"
+              isAway && `${CORNER} ml-auto max-w-135 p-0`
             )}
           >
             {editing ? showEditBox(editing) : showNewBox()}
@@ -358,47 +387,64 @@ const PullRequestQuestions = ({
           </Host>
         );
       })}
-      {places ? (
+      {view === "elsewhere" ? null : (
         <Host
           create={createHost}
           elements={elements}
           isDark={isDark}
           name={BAR}
         >
-          <QuestionBar
-            answer={agent}
-            isFailed={questions.isFailed}
-            isShown={
-              (list.questions.length > 0 || note.trim() !== "" || isWriting) &&
-              step === "button" &&
-              !editing
-            }
-            list={list}
-            note={note}
-            onDone={() => {
-              // Also what did not fit in the draft.
-              setNote(null);
-              change({ type: "clear" });
-            }}
-            onDraft={draftList}
-            onEdit={() => {
-              toField.current = true;
-              change({ type: "editAgain" });
-            }}
-            onEditQuestion={editQuestion}
-            onNote={(text) => {
-              setIsWriting(true);
-              setNote(text);
-            }}
-            onNoteDone={() => {
-              setIsWriting(false);
-              questions.saveNote();
-            }}
+          <AgentCorner
+            agent={agent}
+            at={at}
             onOpenThread={openThread}
-            onRemove={remove}
-          />
+            page={page}
+            shows={getCornerUse()}
+          >
+            <QuestionBar
+              agent={agent}
+              answer={answer}
+              at={at}
+              isFailed={questions.isFailed}
+              isShown={hasBar}
+              list={list}
+              note={note}
+              onDone={async () => {
+                const next = await change({
+                  draftedAt: list.draftedAt,
+                  type: "clear",
+                });
+                // Another tab may have started a new list, which has its own note. The saved part of this one stays by itself.
+                if (
+                  next?.questions.length === 0 &&
+                  note !== (list.note ?? "")
+                ) {
+                  setNote(getLeftover({ ...list, note }) || null);
+                }
+              }}
+              onDraft={() => {
+                toField.current = true;
+                draftList();
+              }}
+              onEdit={() => {
+                toField.current = true;
+                change({ type: "editAgain" });
+              }}
+              onEditQuestion={editQuestion}
+              onNote={(text) => {
+                setIsWriting(true);
+                setNote(text);
+              }}
+              onNoteDone={() => {
+                setIsWriting(false);
+                questions.saveNote();
+              }}
+              onOpenThread={() => openThread()}
+              onRemove={remove}
+            />
+          </AgentCorner>
         </Host>
-      ) : null}
+      )}
     </>
   );
 };
@@ -406,26 +452,35 @@ const PullRequestQuestions = ({
 /** Starts over on every pull request, and keeps a half-written question while the user looks at other pages in between. */
 export const App = ({ shortcut: saved, ...props }: Props) => {
   const shortcut = useShortcut(props.ctx, saved);
-  const [page, setPage] = useState(() => readPage(location.href));
+  const [{ page, view }, setPlace] = useState(() => {
+    const first = readPage(location.href);
+    return { page: first, view: first && readView(first) };
+  });
   useEffect(() => {
     const controller = new AbortController();
     navigation.addEventListener(
       "currententrychange",
       () => {
         const next = readPage(location.href);
-        setPage((current) =>
-          next && next.url !== current?.url ? next : current
-        );
+        setPlace((current) => {
+          const followed =
+            next && next.url !== current.page?.url ? next : current.page;
+          const seen = followed && readView(followed);
+          return followed === current.page && seen === current.view
+            ? current
+            : { page: followed, view: seen };
+        });
       },
       { signal: controller.signal }
     );
     return () => controller.abort();
   }, []);
-  return page ? (
+  return page && view ? (
     <PullRequestQuestions
       key={page.url}
       page={page}
       shortcut={shortcut}
+      view={view}
       {...props}
     />
   ) : null;

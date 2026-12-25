@@ -135,11 +135,11 @@ Cover each case the change touches:
 - **Settings:** the printed list matches the change, and the popup lists the
   actions in the same order. Restoring the defaults and restarting the browser
   are covered by `entrypoints/options/options.e2e.ts`.
-- **Answers from T3 Code:** the driver does not cover it. The e2e tests do,
-  with the stand-in in `test/t3-code.ts`. When T3 Code changes, test against a
-  real one: `t3 serve` with its own `--base-dir`, `--host 127.0.0.1` and a free
-  port, and `MAP 127.0.0.1:3773 127.0.0.1:<port>` first in the browser's
-  `--host-resolver-rules`. Never use the user's own.
+- **Answers from T3 Code**, with the status in the corner: the driver does not
+  cover it. The e2e tests do, with the stand-in in `test/t3-code.ts`. When T3
+  Code changes, test against a real one: `t3 serve` with its own `--base-dir`,
+  `--host 127.0.0.1` and a free port, and `MAP 127.0.0.1:3773 127.0.0.1:<port>`
+  first in the browser's `--host-resolver-rules`. Never use the user's own.
 - **Desktop app:** only the same e2e file covers it. The driver never chooses
   it, because the link would start the real app. No test sees Chrome's question
   before the app opens. To see it, build with a made-up scheme that a harmless

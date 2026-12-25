@@ -4,6 +4,7 @@ import {
   buildDraft,
   buildQuestion,
   changeList,
+  getLeftover,
   getNoteRoom,
   getRoom,
   getWaiting,
@@ -43,6 +44,13 @@ const addAll = (questions: Question[], list = NO_QUESTIONS) =>
     (all, question) => changeList(all, { question, type: "add" }),
     list
   );
+
+const draftAll = (list: QuestionList): QuestionList => ({
+  ...list,
+  draftedAt: 1,
+  draftedNote: list.note ?? "",
+  isDrafted: true,
+});
 
 const getIds = ({ questions }: QuestionList) => questions.map(({ id }) => id);
 
@@ -259,13 +267,37 @@ describe("changeList", () => {
       note: "Be short",
       questions: [],
     });
-    const drafted = { ...list, isDrafted: true };
+    const drafted = draftAll(list);
     expect(changeList(drafted, { type: "editAgain" }).note).toBe("Be short");
     expect(addAll([build("b")], drafted).note).toBeUndefined();
-    expect(changeList(drafted, { id: "a", type: "remove" })).toEqual(
+    expect(changeList(drafted, { draftedAt: 1, type: "clear" })).toEqual(
       NO_QUESTIONS
     );
-    expect(changeList(drafted, { type: "clear" })).toEqual(NO_QUESTIONS);
+  });
+
+  it.each([
+    ["Be short", "Be short", ""],
+    ["Be short", "Be short, please", ", please"],
+    ["Be short", "Be", ""],
+    ["Be short", "In Dutch", "In Dutch"],
+    ["", "In Dutch", "In Dutch"],
+    // From before Pogo kept what is in the draft.
+    [undefined, "In Dutch", ""],
+  ])(
+    "after a draft with %j, keeps of %j only %j",
+    (draftedNote, note, rest) => {
+      const drafted = { ...draftAll(addAll([build("a")])), draftedNote, note };
+      expect(getLeftover(drafted)).toBe(rest);
+      expect(addAll([build("b")], drafted).note ?? "").toBe(rest);
+      expect(
+        changeList(drafted, { draftedAt: 1, type: "clear" }).note ?? ""
+      ).toBe(rest);
+    }
+  );
+
+  it("keeps a drafted question that another tab removes too late", () => {
+    const drafted = draftAll(addAll([build("a")]));
+    expect(changeList(drafted, { id: "a", type: "remove" })).toBe(drafted);
   });
 
   it("can be edited again after a draft", () => {
@@ -275,10 +307,14 @@ describe("changeList", () => {
     expect(getWaiting(list)).toBe(list);
   });
 
-  it("is cleared only once it is drafted", () => {
+  it("is cleared only by who saw this draft", () => {
     const list = addAll([build("a")]);
-    expect(changeList(list, { type: "clear" })).toBe(list);
-    expect(changeList({ ...list, isDrafted: true }, { type: "clear" })).toEqual(
+    expect(changeList(list, { draftedAt: undefined, type: "clear" })).toBe(
+      list
+    );
+    const drafted = draftAll(list);
+    expect(changeList(drafted, { draftedAt: 0, type: "clear" })).toBe(drafted);
+    expect(changeList(drafted, { draftedAt: 1, type: "clear" })).toEqual(
       NO_QUESTIONS
     );
   });

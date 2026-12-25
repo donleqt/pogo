@@ -1,5 +1,6 @@
 import type { PullRequest } from "./page-context";
 import type { QuestionList } from "./question-list";
+import { NO_QUESTIONS } from "./question-list";
 
 /** The version of T3 Code's API that Pogo can read. */
 const PROTOCOL = 2;
@@ -26,6 +27,26 @@ export interface Answer {
   /** The agent's whole reply, once it is done. Text from outside, so never trust it. */
   reply?: string | undefined;
   status: AgentStatus;
+}
+
+/** What the agent does in the thread of a pull request. */
+export interface Agent {
+  /** The last run in the thread. */
+  runId: string;
+  /** When that started, or when the agent was done, in milliseconds since 1970. T3 Code does not always say. */
+  since?: number | undefined;
+  status: Exclude<AgentStatus, "unsent">;
+  title: string;
+}
+
+/** All that Pogo shows about a pull request's thread. */
+export interface Look {
+  /** Null without a thread, or when T3 Code does not answer. */
+  agent: Agent | null;
+  /** What became of the drafted questions. Null without any. */
+  answer: Answer | null;
+  /** The draft that the answer is to. */
+  draftedAt?: number | undefined;
 }
 
 export type ConnectResult =
@@ -305,7 +326,11 @@ interface Found {
 /** The messages read so far, by thread and draft. Only in memory, because they are the user's. */
 const read = new Map<
   string,
-  Pick<Thread, "latestUserMessageAt" | "updatedAt"> & { found: Found | null }
+  Pick<Thread, "latestUserMessageAt" | "updatedAt"> & {
+    /** The last run in the thread when they were read after the run with the questions ended. */
+    endedBefore?: string;
+    found: Found | null;
+  }
 >();
 
 /** Forgets the key and the token at once, and stops a try to connect. T3 Code lets no client with read access end its own entry in its list. */
@@ -479,10 +504,14 @@ export const checkConnection = async (): Promise<ConnectionState> => {
 /** A thread, cut down to what Pogo reads. */
 interface Thread {
   id: string;
+  latestRunCompletedAt?: string | null;
   latestRunId: string | null;
+  latestRunRequestedAt?: string | null;
+  latestRunStartedAt?: string | null;
   latestUserMessageAt: string | null;
   pendingRuntimeRequest: { blocking?: boolean } | null;
   status: string;
+  title: string;
   updatedAt: string;
 }
 
@@ -492,7 +521,7 @@ const ACTIVE = ["preparing", "queued", "starting", "running", "waiting"];
 export const getStatus = (
   run: string | undefined,
   { pendingRuntimeRequest: pending }: Pick<Thread, "pendingRuntimeRequest">
-): AgentStatus => {
+): Agent["status"] => {
   if (run && ACTIVE.includes(run)) {
     // The agent works on past a question that does not block it.
     return pending && pending.blocking !== false ? "needsYou" : "working";
@@ -515,6 +544,13 @@ const hasLink = (text: string, link: string) =>
     .slice(1)
     .some((rest) => !LINK_GOES_ON.test(rest));
 
+/** Finds the last thing the agent says in a run. */
+const findReply = (messages: Message[], run: string | null) =>
+  messages.findLast(
+    ({ item: { runId, text, type } }) =>
+      type === "assistant_message" && runId === run && text
+  )?.item.text;
+
 /**
  * Finds the newest message of the user since the draft that asks about any of
  * its lines, because the user can change the draft before sending it. The reply
@@ -536,12 +572,7 @@ export const findQuestions = (
   return asked?.runId && asked.startedAt
     ? {
         askedAt: asked.startedAt,
-        reply: messages
-          .slice(index)
-          .findLast(
-            ({ item: { runId, text, type } }) =>
-              type === "assistant_message" && runId === asked.runId && text
-          )?.item.text,
+        reply: findReply(messages.slice(index), asked.runId),
         runId: asked.runId,
       }
     : null;
@@ -591,17 +622,13 @@ const loadQuestions = async (
 /** Finds the thread the user sent the questions to. Loads messages only when the user wrote one since the draft, and the thread changed. */
 const findAsked = async (
   connection: Connection,
-  ask: Ask,
-  page: PullRequest,
+  threads: Thread[],
   list: QuestionList
 ) => {
-  const threads = await Promise.all(
-    (await findThreads(ask, page)).map(({ id }) => readThread(ask, id))
-  );
   const asked = await Promise.all(
     threads.map(async (thread) => {
       if (
-        !thread?.latestUserMessageAt ||
+        !thread.latestUserMessageAt ||
         Date.parse(thread.latestUserMessageAt) < (list.draftedAt ?? 0)
       ) {
         return [];
@@ -645,65 +672,122 @@ const readRun = async (
   if (status === "working" || status === "needsYou") {
     return { status };
   }
+  const key = `${thread.id} ${list.draftedAt}`;
+  // Only a new run can have the questions again. A waiting one gets its message as it starts.
+  const latest = `${thread.latestRunId} ${thread.latestRunStartedAt}`;
+  const before = read.get(key);
   const last =
-    read.get(`${thread.id} ${list.draftedAt}`)?.updatedAt === thread.updatedAt
+    before?.updatedAt === thread.updatedAt || before?.endedBefore === latest
       ? found
       : await loadQuestions(connection, thread, list);
   if (last && last.runId !== found.runId) {
     // The questions were sent again while this run went on. The next look reads the new run.
     return { status: "working" };
   }
+  Object.assign(read.get(key) ?? {}, { endedBefore: latest });
   return status === "done" && last?.reply
     ? { reply: last.reply, status }
     : { status: "stopped" };
 };
 
-/** Reads what became of the drafted questions. Null when Pogo is not connected. */
-export const readAnswer = async (
-  page: PullRequest,
+/** Reads what became of the drafted questions. */
+const readAnswer = async (
+  connection: Connection,
+  ask: Ask,
+  threads: Thread[],
   list: QuestionList
-): Promise<Answer | null> => {
+): Promise<Answer> => {
+  const asked = await findAsked(connection, threads, list);
+  return asked ? readRun(connection, ask, asked, list) : { status: "unsent" };
+};
+
+const describeThread = (thread: Thread, runId: string): Agent => {
+  const status = getStatus(thread.status, thread);
+  const since =
+    status === "working" || status === "needsYou"
+      ? (thread.latestRunStartedAt ?? thread.latestRunRequestedAt)
+      : thread.latestRunCompletedAt;
+  return {
+    runId,
+    since: since ? Date.parse(since) : undefined,
+    status,
+    title: thread.title,
+  };
+};
+
+/** Finds the thread that a link to the pull request opens. */
+const findCurrent = (threads: Awaited<ReturnType<typeof findThreads>>) =>
+  threads.find(({ archivedAt }) => !archivedAt);
+
+/** Reads what the agent does in the thread of a pull request, and with the questions drafted about it. Null when Pogo is not connected. */
+export const readAgent = async (
+  page: PullRequest,
+  list = NO_QUESTIONS
+): Promise<Look | null> => {
+  const { draftedAt, isDrafted } = list;
   // Pogo did not always keep when a list was drafted, and an older message can have the same lines.
-  if (!(list.isDrafted && list.draftedAt && (await isConnected()))) {
+  const isAsked = isDrafted && draftedAt !== undefined;
+  if (!(await isConnected())) {
     return null;
   }
   try {
     const connection = await openConnection();
-    const answer =
+    const look =
       connection &&
-      (await withSocket(connection, async (ask): Promise<Answer> => {
-        const asked = await findAsked(connection, ask, page, list);
-        return asked
-          ? readRun(connection, ask, asked, list)
-          : { status: "unsent" };
+      (await withSocket(connection, async (ask): Promise<Look> => {
+        const linked = await findThreads(ask, page);
+        const current = findCurrent(linked);
+        const threads = (
+          await Promise.all(
+            linked
+              .filter((link) => isAsked || link === current)
+              .map(({ id }) => readThread(ask, id))
+          )
+        ).filter((row) => row !== undefined);
+        const thread = threads.find(({ id }) => id === current?.id);
+        return {
+          agent: thread?.latestRunId
+            ? describeThread(thread, thread.latestRunId)
+            : null,
+          answer: isAsked
+            ? await readAnswer(connection, ask, threads, list)
+            : null,
+          draftedAt,
+        };
       }));
-    if (answer && (await isConnected())) {
-      return answer;
+    if (look && (await isConnected())) {
+      return look;
     }
     // The user disconnected meanwhile, so nothing of it stays.
     read.clear();
     return null;
   } catch {
-    return { status: "unsent" };
+    return {
+      agent: null,
+      answer: isAsked ? { status: "unsent" } : null,
+      draftedAt,
+    };
   }
 };
 
-/** Reads what the agent does in the thread of a pull request, for a user who only looks. Null when there is nothing to say. */
-export const readAgent = async (
-  page: PullRequest
-): Promise<AgentStatus | null> => {
-  try {
-    const connection = await openConnection();
-    return connection
-      ? await withSocket(connection, async (ask) => {
-          const linked = (await findThreads(ask, page)).find(
-            ({ archivedAt }) => !archivedAt
-          );
-          const thread = linked && (await readThread(ask, linked.id));
-          return thread?.latestRunId ? getStatus(thread.status, thread) : null;
-        })
-      : null;
-  } catch {
+/** Reads the last thing the agent said in a run of a pull request's thread. Not all of a long thread, so this is fast. Null when there is nothing to show. */
+export const readReply = async (page: PullRequest, runId: string) => {
+  const connection = await openConnection();
+  if (!connection) {
     return null;
   }
+  const thread = await withSocket(connection, async (ask) =>
+    findCurrent(await findThreads(ask, page))
+  );
+  if (!thread) {
+    return null;
+  }
+  const { projection }: { projection: { visibleTurnItems: Message[] } } =
+    await readApi(
+      connection,
+      `/api/orchestration/threads/${encodeURIComponent(thread.id)}/bounded`
+    );
+  return (await isConnected())
+    ? (findReply(projection.visibleTurnItems, runId) ?? null)
+    : null;
 };
