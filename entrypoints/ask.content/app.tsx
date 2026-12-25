@@ -202,7 +202,8 @@ const PullRequestQuestions = ({
   const editQuestion = async (question: Question) => {
     if (await closeEdit()) {
       setEditing(question);
-      setOpensAway(places?.[question.id] === "gone");
+      // GitHub keeps the lines of a collapsed file on the page, but hides them.
+      setOpensAway(!elements.get(question.id)?.checkVisibility());
       typing.current = true;
     }
   };

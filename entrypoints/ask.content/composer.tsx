@@ -1,4 +1,4 @@
-import { CornerDownLeftIcon } from "lucide-react";
+import { CornerDownLeftIcon, XIcon } from "lucide-react";
 import type { RefObject } from "react";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
@@ -6,7 +6,6 @@ import { Textarea } from "@/components/ui/textarea";
 import type { Question } from "@/lib/question-list";
 import { getNoteRoom } from "@/lib/question-list";
 import { nameDraft } from "./ask-box";
-import { ignoreSecondClick, RemoveButton } from "./remove-button";
 import { useKeys } from "./use-keys";
 
 export interface ComposerProps {
@@ -103,10 +102,16 @@ const Chip = ({
         {about.lines}
         <span className="truncate font-normal">{text}</span>
       </Button>
-      <RemoveButton
-        label={`Remove question about ${about.lines}`}
-        onRemove={onRemove}
-      />
+      <Button
+        aria-label={`Remove question about ${about.lines}`}
+        className="text-muted-foreground"
+        onClick={onRemove}
+        size="icon-xs"
+        title="Remove question"
+        variant="ghost"
+      >
+        <XIcon />
+      </Button>
     </li>
   );
 };
@@ -178,8 +183,6 @@ export const Composer = ({
         />
         <Button
           disabled={questions.length === 0 || isTooLong(note, questions)}
-          onClick={ignoreSecondClick}
-          onMouseDown={ignoreSecondClick}
           type="submit"
         >
           {isFailed ? "Try again" : nameDraft(questions.length)}

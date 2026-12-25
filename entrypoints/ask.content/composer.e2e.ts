@@ -294,6 +294,55 @@ test("removes one question with a double click", async () => {
   await context.close();
 });
 
+test("presses nothing else with the second click of two", async () => {
+  const { add, bar, button, composer, context, field, getDraft, tab } =
+    await start(CLASSIC_SPLIT);
+  const chips = bar.getByRole("listitem");
+  await add("new 11", "One?", "line 11");
+  await add("new 12", "Two? ".repeat(20), "line 12");
+  // The wider chip is under the pointer once the first one is gone.
+  await bar.getByRole("button", { name: "Remove question" }).first().click();
+  await expect(chips).toHaveCount(1);
+  await tab.mouse.down({ clickCount: 2 });
+  await tab.mouse.up({ clickCount: 2 });
+  await tab.waitForTimeout(300);
+  await expect(field).toHaveCount(0);
+  await expect(composer).toBeFocused();
+
+  // Done takes the place of the button that drafts.
+  await getDraft(() => button("Draft in T3 Code").click());
+  await tab.bringToFront();
+  await button("Done").hover();
+  await tab.mouse.down({ clickCount: 2 });
+  await tab.mouse.up({ clickCount: 2 });
+  await tab.waitForTimeout(300);
+  await button("Edit questions").click();
+  await expect(chips).toHaveCount(1);
+  await context.close();
+});
+
+test("opens a question over the page when its file is collapsed", async () => {
+  const { add, bar, composer, context, field, tab } =
+    await start(CLASSIC_SPLIT);
+  await add("new 11", "One?", "line 11");
+  // As GitHub does for a file marked as viewed.
+  await tab
+    .locator("table")
+    .first()
+    .evaluate((table) => table.setAttribute("hidden", ""));
+  await bar.getByRole("button", { name: "Edit question" }).click();
+  await expect(field).toBeFocused();
+  await expect(field).toBeInViewport({ ratio: 1 });
+  await expect(tab.locator("pogo-ask").getByRole("status")).toHaveText(
+    "src/first.ts, line 11"
+  );
+  await field.fill("One!");
+  await tab.keyboard.press("Enter");
+  await expect(composer).toBeFocused();
+  await expect(bar.getByRole("listitem")).toHaveText(["line 11One!"]);
+  await context.close();
+});
+
 test("drafts what is typed while the draft starts", async () => {
   const extension = await start(CLASSIC_SPLIT);
   const { add, context, getDraft, tab } = extension;
