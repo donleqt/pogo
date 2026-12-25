@@ -40,6 +40,8 @@ export const startT3Code = async () => {
     codes: new Set(["ABCDEFGH2345"]),
     /** Whether it answers at all. */
     isOpen: true as boolean,
+    /** Whether another program has its port, which refuses every request. */
+    isOther: false as boolean,
     pullRequest: "octo-org/hello-world#123",
     protocol: 2,
     /** Everything it was asked, by address or by query. */
@@ -48,6 +50,8 @@ export const startT3Code = async () => {
     scope: "orchestration:read",
     /** How long a token lasts, in seconds. */
     tokenLife: 3600,
+    /** What it waits for before it gives a token. */
+    wait: undefined as Promise<unknown> | undefined,
   };
 
   const setStatus = (status: string, changes: Partial<typeof row> = {}) => {
@@ -103,6 +107,7 @@ export const startT3Code = async () => {
         if (!(t3Code.codes.delete(subject) || tokens.delete(subject))) {
           return [401, { code: "auth_invalid", reason: "invalid_credential" }];
         }
+        await t3Code.wait;
         const token = `secret-${randomUUID()}`;
         tokens.add(token);
         return [
@@ -147,6 +152,10 @@ export const startT3Code = async () => {
     }
     const name = `${request.method} ${request.url}`;
     t3Code.requests.push(name);
+    if (t3Code.isOther) {
+      response.writeHead(401).end("{}");
+      return;
+    }
     const answer = answers.get(name);
     const [status, body] =
       typeof answer === "function" ? await answer(request) : [404, {}];
@@ -170,6 +179,14 @@ export const startT3Code = async () => {
       );
     });
   });
+  /** Starts a run for a message, which the agent begins to answer. */
+  const start = (message: string, startedAt: string) => {
+    runs.push({ id: nameRun(runs.length + 1), status: "running" });
+    add({ createdBy: "user", startedAt, text: message, type: "user_message" });
+    add({ text: "Let me look.", type: "assistant_message" });
+    setStatus("running", { latestUserMessageAt: startedAt });
+  };
+
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
 
@@ -187,26 +204,18 @@ export const startT3Code = async () => {
     endConnections: () => tokens.clear(),
     /** The run ends with this reply. */
     finish: (reply: string) => {
-      add({ text: "Let me look.", type: "assistant_message" });
       add({ text: reply, type: "assistant_message" });
       setStatus("completed");
     },
     port: (server.address() as AddressInfo).port,
     /** The user sends a message, and the agent starts. */
-    send: (message: string) => {
-      const startedAt = new Date().toISOString();
-      runs.push({ id: nameRun(runs.length + 1), status: "running" });
-      add({
-        createdBy: "user",
-        startedAt,
-        text: message,
-        type: "user_message",
-      });
-      setStatus("running", { latestUserMessageAt: startedAt });
+    send: (message: string) => start(message, new Date().toISOString()),
+    /** The user sends a message while the agent works, so it waits, and is not in the thread yet. Returns what starts it. */
+    queue: (message: string) => {
+      const latestUserMessageAt = new Date().toISOString();
+      setStatus("running", { latestUserMessageAt });
+      return () => start(message, latestUserMessageAt);
     },
-    /** The user sends a message while the agent works, so it waits, and is not in the thread yet. */
-    queue: () =>
-      setStatus("running", { latestUserMessageAt: new Date().toISOString() }),
     /** The user stops the run. */
     stop: () => setStatus("interrupted"),
   });

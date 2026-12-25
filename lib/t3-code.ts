@@ -196,7 +196,10 @@ const request = async (url: string, init: RequestInit = {}) => {
 const readEnvironment = async (origin: string): Promise<string> => {
   const { environmentId, orchestrationProtocolVersion } = await request(
     `${origin}/.well-known/t3/environment`
-  );
+  ).catch(() => {
+    // Whatever answers here can be another program, which must not end a connection.
+    throw new ConnectionError("unreachable");
+  });
   if (typeof environmentId !== "string") {
     throw new ConnectionError("unreachable");
   }
@@ -233,6 +236,9 @@ const getToken = async (
   return { expiresAt: Date.now() + seconds * 1000, token };
 };
 
+/** The tries to connect that are not over yet. */
+const connecting = new Set<AbortController>();
+
 /** Connects with a code or link from T3 Code. Keeps nothing unless that gives read access and no more. */
 export const connect = async (text: string): Promise<ConnectResult> => {
   const invite = readInvite(text);
@@ -240,8 +246,11 @@ export const connect = async (text: string): Promise<ConnectResult> => {
     return invite;
   }
   const { code, origin } = invite;
+  const controller = new AbortController();
+  connecting.add(controller);
   try {
     const environmentId = await readEnvironment(origin);
+    controller.signal.throwIfAborted();
     const keys = await crypto.subtle.generateKey(
       { name: "ECDSA", namedCurve: "P-256" },
       false,
@@ -260,10 +269,16 @@ export const connect = async (text: string): Promise<ConnectResult> => {
       keys,
       origin,
     };
-    await withStore("readwrite", (store) => store.put(connection, "current"));
+    await withStore("readwrite", (store) => {
+      // The user can turn it off before T3 Code answers.
+      controller.signal.throwIfAborted();
+      return store.put(connection, "current");
+    });
     return "connected";
   } catch (error) {
     return getResult(error);
+  } finally {
+    connecting.delete(controller);
   }
 };
 
@@ -290,8 +305,11 @@ const read = new Map<
   Pick<Thread, "latestUserMessageAt" | "updatedAt"> & { found: Found | null }
 >();
 
-/** Forgets the key and the token at once. T3 Code lets no client with read access end its own entry in its list. */
+/** Forgets the key and the token at once, and stops a try to connect. T3 Code lets no client with read access end its own entry in its list. */
 export const disconnect = async () => {
+  for (const controller of connecting) {
+    controller.abort();
+  }
   await withStore("readwrite", (store) => store.delete("current"));
   read.clear();
 };
@@ -430,12 +448,15 @@ const withSocket = async <Result>(
 export const checkConnection = async (): Promise<ConnectionState> => {
   try {
     const connection = await openConnection();
-    if (!connection) {
+    if (connection) {
+      await getTicket(connection);
+    }
+    // The user can disconnect in another tab meanwhile.
+    return (await isConnected()) ? "connected" : "none";
+  } catch (error) {
+    if (!(await isConnected())) {
       return "none";
     }
-    await getTicket(connection);
-    return "connected";
-  } catch (error) {
     const result = getResult(error);
     if (result === "expired" || result === "refused") {
       await disconnect();
@@ -592,6 +613,41 @@ const findAsked = async (
     .at(0);
 };
 
+/** Reads what the agent did in the run the questions are in. */
+const readRun = async (
+  connection: Connection,
+  ask: Ask,
+  { found, thread }: { found: Found; thread: Thread },
+  list: QuestionList
+): Promise<Answer> => {
+  const status = getStatus(
+    // The user can go on in the thread before the page is seen again.
+    found.runId === thread.latestRunId
+      ? thread.status
+      : (
+          await ask<{ runs: { id: string; status: string }[] }>(
+            "orchestration.getThreadProjection",
+            { fields: ["runs"], threadId: thread.id }
+          )
+        ).runs.find(({ id }) => id === found.runId)?.status,
+    thread
+  );
+  if (status === "working" || status === "needsYou") {
+    return { status };
+  }
+  const last =
+    read.get(`${thread.id} ${list.draftedAt}`)?.updatedAt === thread.updatedAt
+      ? found
+      : await loadQuestions(connection, thread, list);
+  if (last && last.runId !== found.runId) {
+    // The questions were sent again while this run went on. The next look reads the new run.
+    return { status: "working" };
+  }
+  return status === "done" && last?.reply
+    ? { reply: last.reply, status }
+    : { status: "stopped" };
+};
+
 /** Reads what became of the drafted questions. Null when Pogo is not connected. */
 export const readAnswer = async (
   page: PullRequest,
@@ -606,31 +662,9 @@ export const readAnswer = async (
       (connection &&
         (await withSocket(connection, async (ask): Promise<Answer> => {
           const asked = await findAsked(connection, ask, page, list);
-          if (!asked) {
-            return { status: "unsent" };
-          }
-          const { found, thread } = asked;
-          const status = getStatus(
-            // The user can go on in the thread before the page is seen again.
-            found.runId === thread.latestRunId
-              ? thread.status
-              : (
-                  await ask<{ runs: { id: string; status: string }[] }>(
-                    "orchestration.getThreadProjection",
-                    { fields: ["runs"], threadId: thread.id }
-                  )
-                ).runs.find(({ id }) => id === found.runId)?.status,
-            thread
-          );
-          if (status !== "done") {
-            return { status };
-          }
-          const { reply } =
-            (read.get(`${thread.id} ${list.draftedAt}`)?.updatedAt ===
-            thread.updatedAt
-              ? found
-              : await loadQuestions(connection, thread, list)) ?? {};
-          return reply ? { reply, status } : { status: "stopped" };
+          return asked
+            ? readRun(connection, ask, asked, list)
+            : { status: "unsent" };
         }))) ??
       null
     );

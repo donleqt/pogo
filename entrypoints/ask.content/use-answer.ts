@@ -2,38 +2,46 @@ import { useEffect, useState } from "react";
 import { browser } from "wxt/browser";
 import type { WorkerRequest } from "@/lib/ask";
 import type { PullRequest } from "@/lib/page-context";
+import { readDiffPage } from "@/lib/page-context";
 import type { QuestionList } from "@/lib/question-list";
 import type { Answer } from "@/lib/t3-code";
 
 /** How long until Pogo looks again what the agent does, in milliseconds. */
 const PAUSE = 3000;
 
-/** Waits until the user looks at the page. */
-const waitUntilVisible = async (signal: AbortSignal) => {
-  if (document.hidden) {
+/** Waits until the user looks at the code of the pull request, where the answer shows. GitHub opens its other pages without a page load. */
+const waitUntilSeen = async (
+  page: PullRequest,
+  signal: AbortSignal
+): Promise<void> => {
+  if (document.hidden || readDiffPage(location.href)?.url !== page.url) {
     await new Promise((done) => {
-      document.addEventListener("visibilitychange", done, {
-        once: true,
-        signal,
-      });
+      const options = { once: true, signal };
+      document.addEventListener("visibilitychange", done, options);
+      navigation.addEventListener("currententrychange", done, options);
     });
+    await waitUntilSeen(page, signal);
   }
 };
 
 /** Follows what the agent does with the drafted questions, until its answer is here. Null when there is nothing to follow. */
 export const useAnswer = (page: PullRequest, list: QuestionList) => {
-  const [answer, setAnswer] = useState<Answer | null>(null);
+  const [seen, setSeen] = useState<{
+    answer: Answer | null;
+    draftedAt: number | undefined;
+  } | null>(null);
+  const { draftedAt } = list;
 
   // The list is read again when the connection changes, so this starts over then too.
   useEffect(() => {
     if (!list.isDrafted) {
-      setAnswer(null);
+      setSeen(null);
       return;
     }
     const controller = new AbortController();
     const { signal } = controller;
     const check = async () => {
-      await waitUntilVisible(signal);
+      await waitUntilSeen(page, signal);
       const next: Answer | null = await browser.runtime
         .sendMessage({ page, type: "answer" } satisfies WorkerRequest)
         .catch(() => null);
@@ -41,8 +49,12 @@ export const useAnswer = (page: PullRequest, list: QuestionList) => {
         return;
       }
       // An answer that is here stays, also when T3 Code is closed.
-      setAnswer((last) =>
-        last?.status === "done" && next?.status === "unsent" ? last : next
+      setSeen((last) =>
+        last?.draftedAt === draftedAt &&
+        last?.answer?.status === "done" &&
+        next?.status === "unsent"
+          ? last
+          : { answer: next, draftedAt }
       );
       if (next && next.status !== "done") {
         setTimeout(check, PAUSE);
@@ -50,7 +62,10 @@ export const useAnswer = (page: PullRequest, list: QuestionList) => {
     };
     check();
     return () => controller.abort();
-  }, [list, page]);
+  }, [draftedAt, list, page]);
 
-  return list.isDrafted ? answer : null;
+  // The questions can be other ones by now, drafted in another tab.
+  return list.isDrafted && seen?.draftedAt === draftedAt
+    ? (seen?.answer ?? null)
+    : null;
 };

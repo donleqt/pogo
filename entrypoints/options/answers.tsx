@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { browser } from "wxt/browser";
 import { Button } from "@/components/ui/button";
@@ -52,12 +52,22 @@ export const Answers = ({
   const toggle = useRef<HTMLElement>(null);
   const isConnected = state !== "none" && state !== "ended";
 
+  /** Shows the connection as it is. The user can change it in another tab too. */
+  const show = useEffectEvent((next: ConnectionState) => {
+    if (next !== "none") {
+      setIsOn(true);
+      setState(next);
+      setProblem(next === "ended" ? next : undefined);
+    } else if (isConnected) {
+      setIsOn(false);
+      setState(next);
+    }
+  });
   useEffect(() => {
     const check = async () => {
       const next = await ask<ConnectionState>({ type: "checkConnection" });
-      if (next && next !== "none") {
-        setState(next);
-        setProblem(next === "ended" ? next : undefined);
+      if (next) {
+        show(next);
       }
     };
     check();
@@ -73,14 +83,17 @@ export const Answers = ({
   };
 
   const turnOff = async () => {
-    if (isConnected && !(await ask({ type: "disconnect" }))) {
-      onFailure();
-      return;
-    }
     setIsOn(false);
-    setState("none");
-    setProblem(undefined);
+    setIsConnecting(false);
     toggle.current?.focus();
+    // Also without a connection, because there can be one soon, or in another tab.
+    if (await ask({ type: "disconnect" })) {
+      setState("none");
+      setProblem(undefined);
+    } else {
+      setIsOn(true);
+      onFailure();
+    }
   };
 
   return (
@@ -150,13 +163,18 @@ export const Answers = ({
           noValidate
           onSubmit={async (event) => {
             event.preventDefault();
-            const field = event.currentTarget.querySelector("input");
+            const { currentTarget } = event;
+            const field = currentTarget.querySelector("input");
             setIsConnecting(true);
             const result =
               (await ask<ConnectResult>({
                 invite: field?.value ?? "",
                 type: "connect",
               })) ?? "unreachable";
+            if (form.current !== currentTarget) {
+              // The user turned it off meanwhile.
+              return;
+            }
             setIsConnecting(false);
             if (result === "connected") {
               flushSync(() => {

@@ -409,10 +409,57 @@ test("forgets the connection when the user or T3 Code ends it", async () => {
   expect(t3Code.requests).toHaveLength(asked);
 
   await connect("JKLMNPQR6789");
+  // Another program on its port cannot end the connection.
+  t3Code.isOther = true;
+  await tab.reload();
+  await expect(tab.getByText("No answer from T3 Code")).toBeVisible();
+  t3Code.isOther = false;
   t3Code.endConnections();
   await tab.reload();
   await expect(tab.getByText("T3 Code ended this connection.")).toBeVisible();
   expect(await tab.evaluate(READ_CONNECTION)).toEqual([]);
+  await context.close();
+  t3Code.close();
+});
+
+test("shows the connection as it is in every tab", async () => {
+  const t3Code = await startT3Code();
+  const { connect, context, settingsUrl, tab } = await launchExtension({
+    t3Port: t3Code.port,
+  });
+  await tab.goto(settingsUrl);
+  const toggle = tab.getByRole("switch", { name: "Answers from T3 Code" });
+  const comeBack = () => tab.evaluate(() => dispatchEvent(new Event("focus")));
+
+  // Turned off before T3 Code answers, it does not connect after all.
+  const { promise, resolve } = Promise.withResolvers<void>();
+  t3Code.wait = promise;
+  await toggle.click();
+  await tab.getByLabel("Code from T3 Code").fill("ABCDEFGH2345");
+  await tab.keyboard.press("Enter");
+  await expect.poll(() => t3Code.requests).toContain("POST /oauth/token");
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  resolve();
+  await toggle.click();
+  await expect(tab.getByRole("button", { name: "Connect" })).toBeEnabled();
+  await expect(tab.getByRole("alert")).toHaveCount(0);
+  expect(await tab.evaluate(READ_CONNECTION)).toEqual([]);
+  await toggle.click();
+
+  t3Code.codes.add("JKLMNPQR6789");
+  await connect("JKLMNPQR6789");
+  await comeBack();
+  await expect(tab.getByText("Connected")).toBeVisible();
+  await expect(toggle).toBeChecked();
+
+  const other = await context.newPage();
+  await other.goto(settingsUrl);
+  await other.getByRole("button", { name: "Disconnect" }).click();
+  await expect(other.getByText("Connected")).toBeHidden();
+  await comeBack();
+  await expect(tab.getByText("Connected")).toBeHidden();
+  await expect(toggle).not.toBeChecked();
   await context.close();
   t3Code.close();
 });

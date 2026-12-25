@@ -58,11 +58,17 @@ test("shows what the agent does, and its answer when the user asks for it", asyn
   await expect(answer).toContainText("Because of kept.");
   await expect(answer.getByRole("listitem")).toHaveCount(1);
   const asked = t3Code.requests.length;
+  await tab.waitForTimeout(3500);
+  expect(t3Code.requests).toHaveLength(asked);
 
   // It stays while T3 Code is closed, and nothing of it is kept in the browser.
   t3Code.isOpen = false;
-  await tab.waitForTimeout(3500);
-  expect(t3Code.requests).toHaveLength(asked);
+  await tab.evaluate(() =>
+    history.pushState(null, "", "/octo-org/hello-world/pull/123")
+  );
+  await expect(answer).toBeHidden();
+  await tab.evaluate(() => history.back());
+  await button("Show answer").click();
   await expect(answer).toBeVisible();
   const stored = await worker.evaluate(
     "Promise.all([chrome.storage.local.get(), chrome.storage.session.get(), chrome.storage.sync.get()]).then(JSON.stringify)"
@@ -83,10 +89,10 @@ test("keeps following while a message waits, a token ends or T3 Code is closed",
   const { answer, bar, button, close, message, status, t3Code, tab } =
     await start({ tokenLife: 60 });
   t3Code.send("Something else.");
-  t3Code.queue();
+  const begin = t3Code.queue(message);
   await tab.waitForTimeout(3500);
   await expect(status).toHaveText("Opened in T3 Code");
-  t3Code.send(message);
+  begin();
   await expect(status).toHaveText("Agent is working");
 
   t3Code.isOpen = false;
@@ -103,6 +109,57 @@ test("keeps following while a message waits, a token ends or T3 Code is closed",
   await expect(status).toHaveText("Answered");
   await button("Show answer").click();
   await expect(answer).toHaveText("Second try.");
+  await close();
+});
+
+for (const end of ["finish", "stop"] as const) {
+  test(`goes on to a message that waited for another run to ${end}`, async () => {
+    const { answer, button, close, message, status, t3Code, tab } =
+      await start();
+    t3Code.send(message);
+    await expect(status).toHaveText("Agent is working");
+    const begin = t3Code.queue(message);
+    // Pogo sees the message before its run starts.
+    await tab.waitForTimeout(3500);
+    t3Code[end]("First.");
+    begin();
+    await tab.waitForTimeout(3500);
+    await expect(status).toHaveText("Agent is working");
+    t3Code.finish("Second.");
+    await expect(status).toHaveText("Answered");
+    await button("Show answer").click();
+    await expect(answer).toHaveText("Second.");
+    await close();
+  });
+}
+
+test("never shows an old answer for new questions", async () => {
+  const { bar, button, close, context, message, status, t3Code, tab } =
+    await start();
+  t3Code.send(message);
+  t3Code.finish("Old.");
+  await expect(status).toHaveText("Answered");
+  await tab.goto("https://github.com/octo-org/hello-world/issues");
+
+  // Another tab asks something new while Chrome keeps this page for the back button.
+  const other = await context.newPage();
+  await other.goto(FILES);
+  const otherBar = other.locator("pogo-questions");
+  await otherBar.getByRole("button", { name: "Done" }).click();
+  await other.getByText("kept", { exact: true }).click({ clickCount: 3 });
+  await other.getByRole("button", { name: "Ask agent" }).click();
+  await other.getByRole("textbox", { name: "Ask about" }).fill("Why keep?");
+  await other.keyboard.press("Alt+Enter");
+  await otherBar.getByRole("button", { name: DRAFT }).click();
+  await expect(otherBar.getByRole("status")).toHaveText("Opened in T3 Code");
+
+  await tab.bringToFront();
+  // A page that Chrome kept does not load again.
+  await tab.goBack({ waitUntil: "commit" });
+  await expect(tab.getByText("Why keep?")).toBeVisible();
+  await expect(status).toHaveText("Opened in T3 Code");
+  await expect(button("Show answer")).toHaveCount(0);
+  await expect(bar.getByRole("button")).toHaveText(["", "Open thread", "Done"]);
   await close();
 });
 
@@ -192,6 +249,18 @@ test("asks T3 Code nothing without a connection or someone who looks", async () 
   expect(t3Code.requests).toHaveLength(seen);
   t3Code.askUser();
   await setHidden(false);
+  await expect(status).toHaveText("Agent needs you");
+
+  // GitHub opens its other pages without a page load. The bar is only beside the code.
+  await tab.evaluate(() =>
+    history.pushState(null, "", "/octo-org/hello-world/pull/123")
+  );
+  await expect(bar).toBeHidden();
+  await tab.waitForTimeout(500);
+  const before = t3Code.requests.length;
+  await tab.waitForTimeout(3500);
+  expect(t3Code.requests).toHaveLength(before);
+  await tab.evaluate(() => history.back());
   await expect(status).toHaveText("Agent needs you");
 
   const settings = await context.newPage();
