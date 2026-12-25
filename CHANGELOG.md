@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.4.0](https://github.com/donleqt/pogo/compare/v0.3.0...v0.4.0) (2026-12-25)
+
+
+### Features
+
+* show what the agent is doing and its answer on the pull request ([#25](https://github.com/donleqt/pogo/issues/25)) ([4bc51d5](https://github.com/donleqt/pogo/commit/4bc51d5e541beef4fb14554cf56c85bf312d699d))
+
+
+### Bug Fixes
+
+* keep listed questions over an update, and the button after a right-click ([#22](https://github.com/donleqt/pogo/issues/22)) ([6b1fb53](https://github.com/donleqt/pogo/commit/6b1fb53dedd982038957395b473399440205dfd1))
+* show Ask agent on pages that load while it turns on ([#19](https://github.com/donleqt/pogo/issues/19)) ([3aac947](https://github.com/donleqt/pogo/commit/3aac947cacedf248a87b598344e712f66af9a326))
+
 ## [0.3.0](https://github.com/donleqt/pogo/compare/v0.2.0...v0.3.0) (2026-12-24)
 
 
