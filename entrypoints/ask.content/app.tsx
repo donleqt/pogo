@@ -408,9 +408,18 @@ const PullRequestQuestions = ({
               isShown={hasBar}
               list={list}
               note={note}
-              onDone={() => {
-                setNote(getLeftover({ ...list, note }) || null);
-                change({ draftedAt: list.draftedAt, type: "clear" });
+              onDone={async () => {
+                const next = await change({
+                  draftedAt: list.draftedAt,
+                  type: "clear",
+                });
+                // Another tab may have started a new list, which has its own note. The saved part of this one stays by itself.
+                if (
+                  next?.questions.length === 0 &&
+                  note !== (list.note ?? "")
+                ) {
+                  setNote(getLeftover({ ...list, note }) || null);
+                }
               }}
               onDraft={() => {
                 toField.current = true;

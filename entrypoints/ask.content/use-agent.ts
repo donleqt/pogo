@@ -118,7 +118,7 @@ export const useAgent = (
   return { agent: seen?.agent ?? null, answer, at: seen?.at ?? 0 };
 };
 
-/** Loads the last thing the agent said, once the user wants to read it, and again only when the thread changed. */
+/** Loads the last thing the agent said, once the user wants to read it, and again only after another run. */
 export const useReply = (
   page: PullRequest,
   agent: Agent | null,
@@ -127,11 +127,11 @@ export const useReply = (
   const [loaded, setLoaded] = useState<{
     /** Null when T3 Code did not give it. */
     reply: string | null;
-    version: string;
+    runId: string;
   } | null>(null);
-  const wanted = isOpen && agent?.status === "done" ? agent.version : undefined;
+  const wanted = isOpen && agent?.status === "done" ? agent.runId : undefined;
   const isLoaded = useEffectEvent(
-    () => loaded?.version === wanted && loaded?.reply
+    () => loaded?.runId === wanted && loaded?.reply
   );
   useEffect(() => {
     if (!wanted || isLoaded()) {
@@ -139,11 +139,15 @@ export const useReply = (
     }
     const controller = new AbortController();
     browser.runtime
-      .sendMessage({ page, type: "reply" } satisfies WorkerRequest)
+      .sendMessage({
+        page,
+        runId: wanted,
+        type: "reply",
+      } satisfies WorkerRequest)
       .catch(() => null)
       .then((reply: string | null) => {
         if (!controller.signal.aborted) {
-          setLoaded({ reply, version: wanted });
+          setLoaded({ reply, runId: wanted });
         }
       });
     return () => controller.abort();

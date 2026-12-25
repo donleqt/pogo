@@ -84,6 +84,10 @@ export default defineBackground(() => {
         const action = (await getActions(request.page)).find(
           ({ label }) => label === request.action
         );
+        // The user can rename an action while a page still shows the old name.
+        if (request.action && !action) {
+          return false;
+        }
         await sendToThread(
           request.page,
           action ? buildMessage(action, request.page) : ""
@@ -91,7 +95,7 @@ export default defineBackground(() => {
         return true;
       }
       case "reply":
-        return readReply(request.page);
+        return readReply(request.page, request.runId);
       default:
         return readQuestions(request.page);
     }

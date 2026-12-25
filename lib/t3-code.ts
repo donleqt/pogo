@@ -31,12 +31,12 @@ export interface Answer {
 
 /** What the agent does in the thread of a pull request. */
 export interface Agent {
+  /** The last run in the thread. */
+  runId: string;
   /** When that started, or when the agent was done, in milliseconds since 1970. T3 Code does not always say. */
   since?: number | undefined;
   status: Exclude<AgentStatus, "unsent">;
   title: string;
-  /** Changes with every run in the thread, and with it the last thing the agent said. */
-  version: string;
 }
 
 /** All that Pogo shows about a pull request's thread. */
@@ -326,7 +326,11 @@ interface Found {
 /** The messages read so far, by thread and draft. Only in memory, because they are the user's. */
 const read = new Map<
   string,
-  Pick<Thread, "latestUserMessageAt" | "updatedAt"> & { found: Found | null }
+  Pick<Thread, "latestUserMessageAt" | "updatedAt"> & {
+    /** The last run in the thread when they were read after the run with the questions ended. */
+    endedBefore?: string;
+    found: Found | null;
+  }
 >();
 
 /** Forgets the key and the token at once, and stops a try to connect. T3 Code lets no client with read access end its own entry in its list. */
@@ -668,14 +672,19 @@ const readRun = async (
   if (status === "working" || status === "needsYou") {
     return { status };
   }
+  const key = `${thread.id} ${list.draftedAt}`;
+  // Only a new run can have the questions again. A waiting one gets its message as it starts.
+  const latest = `${thread.latestRunId} ${thread.latestRunStartedAt}`;
+  const before = read.get(key);
   const last =
-    read.get(`${thread.id} ${list.draftedAt}`)?.updatedAt === thread.updatedAt
+    before?.updatedAt === thread.updatedAt || before?.endedBefore === latest
       ? found
       : await loadQuestions(connection, thread, list);
   if (last && last.runId !== found.runId) {
     // The questions were sent again while this run went on. The next look reads the new run.
     return { status: "working" };
   }
+  Object.assign(read.get(key) ?? {}, { endedBefore: latest });
   return status === "done" && last?.reply
     ? { reply: last.reply, status }
     : { status: "stopped" };
@@ -692,17 +701,17 @@ const readAnswer = async (
   return asked ? readRun(connection, ask, asked, list) : { status: "unsent" };
 };
 
-const describeThread = (thread: Thread): Agent => {
+const describeThread = (thread: Thread, runId: string): Agent => {
   const status = getStatus(thread.status, thread);
   const since =
     status === "working" || status === "needsYou"
       ? (thread.latestRunStartedAt ?? thread.latestRunRequestedAt)
       : thread.latestRunCompletedAt;
   return {
+    runId,
     since: since ? Date.parse(since) : undefined,
     status,
     title: thread.title,
-    version: `${thread.latestRunId} ${thread.latestRunCompletedAt}`,
   };
 };
 
@@ -737,7 +746,9 @@ export const readAgent = async (
         ).filter((row) => row !== undefined);
         const thread = threads.find(({ id }) => id === current?.id);
         return {
-          agent: thread?.latestRunId ? describeThread(thread) : null,
+          agent: thread?.latestRunId
+            ? describeThread(thread, thread.latestRunId)
+            : null,
           answer: isAsked
             ? await readAnswer(connection, ask, threads, list)
             : null,
@@ -759,17 +770,16 @@ export const readAgent = async (
   }
 };
 
-/** Reads the last thing the agent said in the thread of a pull request. Not all of a long thread, so this is fast. Null when there is nothing to show. */
-export const readReply = async (page: PullRequest) => {
+/** Reads the last thing the agent said in a run of a pull request's thread. Not all of a long thread, so this is fast. Null when there is nothing to show. */
+export const readReply = async (page: PullRequest, runId: string) => {
   const connection = await openConnection();
   if (!connection) {
     return null;
   }
-  const thread = await withSocket(connection, async (ask) => {
-    const current = findCurrent(await findThreads(ask, page));
-    return current && readThread(ask, current.id);
-  });
-  if (!thread?.latestRunId) {
+  const thread = await withSocket(connection, async (ask) =>
+    findCurrent(await findThreads(ask, page))
+  );
+  if (!thread) {
     return null;
   }
   const { projection }: { projection: { visibleTurnItems: Message[] } } =
@@ -778,6 +788,6 @@ export const readReply = async (page: PullRequest) => {
       `/api/orchestration/threads/${encodeURIComponent(thread.id)}/bounded`
     );
   return (await isConnected())
-    ? (findReply(projection.visibleTurnItems, thread.latestRunId) ?? null)
+    ? (findReply(projection.visibleTurnItems, runId) ?? null)
     : null;
 };

@@ -100,7 +100,7 @@ If you turn on **Answers from T3 Code** and connect:
   read it. An answer is never saved.
 - What Pogo shows on the pull request is part of the page, so GitHub could read
   it: what the agent is doing and, while you have it open, the name of the
-  thread and the last answer.
+  thread, the last answer and the names of your first two actions.
 - Pogo talks only to T3 Code on this computer, never to another one.
 
 To end it, turn the switch off or press **Disconnect**. Pogo then forgets the

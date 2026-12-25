@@ -32,7 +32,7 @@ export type PageRequest =
  * nothing when none are set. `actions` is answered with the names of the user's
  * actions that draft a message. `openThread` is answered with whether it opened,
  * with the message of the action it names. `agent` is answered with what the
- * agent does, and `reply` with the last thing it said. The rest is answered with
+ * agent does, and `reply` with the last thing it said in a run. The rest is answered with
  * the list of questions, or null when it did not work.
  */
 export type WorkerRequest =
@@ -42,8 +42,9 @@ export type WorkerRequest =
   | { action?: string | undefined; page: PullRequest; type: "openThread" }
   | {
       page: PullRequest;
-      type: "actions" | "agent" | "draftList" | "read" | "reply";
-    };
+      type: "actions" | "agent" | "draftList" | "read";
+    }
+  | { page: PullRequest; runId: string; type: "reply" };
 
 /**
  * What Pogo's own pages ask the background script. `agent` is answered with what

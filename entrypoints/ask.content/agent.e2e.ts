@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 import { FILES, launch } from "../../test/ask-page";
 import { NEWER_UNIFIED } from "../../test/diff-page";
@@ -8,6 +9,29 @@ test.describe.configure({ mode: "parallel" });
 const PULL_REQUEST = "https://github.com/octo-org/hello-world/pull/123";
 const PAGE = "<p>Description</p>";
 const DRAFT = /^Draft/u;
+/** The three shapes of GitHub's Copilot chat, by size and place. */
+const CHATS = `
+  <style>
+    html, body { height: 100%; margin: 0 }
+    [hidden] { display: none !important }
+    #open, #small { background: #ddd; bottom: 8px; position: fixed; right: 8px; z-index: 100 }
+    #open { height: 691px; width: 560px }
+    #small { height: 48px; width: 400px }
+    #copilot-chat-docked-content { background: #ddd; height: 100%; position: fixed; right: 0; top: 0; width: 450px }
+  </style>
+  <div aria-label="Copilot chat" hidden id="open" role="dialog"></div>
+  <div aria-label="Minimized Copilot chat" hidden id="small" role="region"></div>
+  <div hidden id="copilot-chat-docked-content"></div>`;
+
+/** Shows one shape of the chat, or none. */
+const showChat = (tab: Page, id?: string) =>
+  tab.evaluate((shown) => {
+    for (const chat of document.querySelectorAll<HTMLElement>(
+      "#open, #small, #copilot-chat-docked-content"
+    )) {
+      chat.hidden = chat.id !== shown;
+    }
+  }, id);
 
 /** Starts with an agent that works on the pull request, and shows a page of it. */
 const start = async ({
@@ -112,16 +136,31 @@ test("opens a panel with the last answer, and loads that only once", async () =>
   await close();
 });
 
+test("never shows a half-finished message as the last answer", async () => {
+  const { answer, close, panel, pill, readAgain, t3Code } = await start();
+  t3Code.finish("I added 4 tests.");
+  await readAgain();
+  await expect(pill).toHaveText("Agent: Answeredjust now");
+  // The next run starts before Pogo looks again.
+  t3Code.send("And the docs?");
+  await pill.click();
+  await expect(answer).toHaveText("I added 4 tests.");
+  await readAgain();
+  await expect(panel).toContainText("Working");
+  await expect(answer).toHaveText("Its answer shows here when it is done.");
+  await close();
+});
+
 test("offers the user's own first actions, but not while the agent waits", async () => {
   const {
     close,
+    context,
     getDraft,
     panel,
     pill,
     press,
     readAgain,
     t3Code,
-    tab,
     worker,
   } = await start();
   const buttons = panel.getByRole("button");
@@ -133,10 +172,11 @@ test("offers the user's own first actions, but not while the agent waits", async
   await worker.evaluate(
     'chrome.storage.local.set({ actions: [{ appliesTo: "pull-request", label: "Rebase", message: "Rebase {url}" }] })'
   );
-  await tab.bringToFront();
-  await press("Make small");
-  await pill.click();
+  // The old name is no way to open the thread without a message.
+  await press("Babysit");
+  await readAgain();
   await expect(buttons).toHaveText(["", "Open thread", "Rebase"]);
+  expect(context.pages()).toHaveLength(1);
   expect(await getDraft(() => press("Rebase"))).toBe(`Rebase ${PULL_REQUEST}`);
 
   t3Code.askUser();
@@ -221,13 +261,29 @@ test("shows text typed after the draft opened, and gives it back", async () => {
 });
 
 test("clears with Done only the draft it shows", async () => {
-  const { askButton, bar, close, context, field, getDraft, tab, worker } =
-    await start({ address: FILES, html: NEWER_UNIFIED });
+  const {
+    askButton,
+    bar,
+    close,
+    composer,
+    context,
+    field,
+    getDraft,
+    tab,
+    worker,
+  } = await start({ address: FILES, html: NEWER_UNIFIED });
   await tab.getByText("added", { exact: true }).click({ clickCount: 3 });
   await askButton.click();
   await field.fill("Why add?");
-  await getDraft(() => tab.keyboard.press("ControlOrMeta+Enter"));
-  await expect(bar).toContainText("Opened in T3 Code");
+  await tab.keyboard.press("Enter");
+  await expect(composer).toBeFocused();
+  await getDraft(async () => {
+    await tab.keyboard.press("Enter");
+    await tab.keyboard.insertText("In Dutch.");
+  });
+  await expect(bar).toContainText("Not in the draft: In Dutch.");
+  // Until that is saved.
+  await tab.waitForTimeout(700);
 
   const other = await context.newPage();
   await other.goto(FILES);
@@ -239,13 +295,18 @@ test("clears with Done only the draft it shows", async () => {
   await other.getByRole("button", { name: "Ask agent" }).click();
   await other.getByRole("textbox", { name: "Ask about" }).fill("Why keep?");
   await other.keyboard.press("Enter");
+  await other.getByRole("textbox", { name: "Add more" }).fill("In French.");
   await otherBar.getByRole("button", { name: DRAFT }).click();
   await expect(otherBar.getByText("Opened in T3 Code")).toBeVisible();
   await bar.getByRole("button", { name: "Done" }).click();
+  await expect(bar).not.toContainText("Dutch");
   await expect(bar).toContainText("Opened in T3 Code");
+  // As long as it takes to save a note.
+  await tab.waitForTimeout(700);
   await other.reload();
   await expect(other.getByText("Why keep?")).toBeVisible();
   await expect(otherBar.getByText("Opened in T3 Code")).toBeVisible();
+  await expect(otherBar.getByText("Not in the draft")).toHaveCount(0);
   await close();
 });
 
@@ -308,29 +369,8 @@ test("obeys only the user, and no script on the page", async () => {
 
 test("stays out of the way of GitHub's chat", async () => {
   const { close, panel, pill, tab } = await start({
-    // The three shapes of GitHub's Copilot chat, by size and place.
-    html: `${PAGE}
-      <style>
-        html, body { height: 100%; margin: 0 }
-        [hidden] { display: none !important }
-        #open, #small { background: #ddd; bottom: 8px; position: fixed; right: 8px; z-index: 100 }
-        #open { height: 691px; width: 560px }
-        #small { height: 48px; width: 400px }
-        #copilot-chat-docked-content { background: #ddd; height: 100%; position: fixed; right: 0; top: 0; width: 450px }
-      </style>
-      <div aria-label="Copilot chat" hidden id="open" role="dialog"></div>
-      <div aria-label="Minimized Copilot chat" hidden id="small" role="region"></div>
-      <div hidden id="copilot-chat-docked-content"></div>`,
+    html: PAGE + CHATS,
   });
-  /** Shows one shape of the chat, or none. */
-  const showChat = (id?: string) =>
-    tab.evaluate((shown) => {
-      for (const chat of document.querySelectorAll<HTMLElement>(
-        "#open, #small, #copilot-chat-docked-content"
-      )) {
-        chat.hidden = chat.id !== shown;
-      }
-    }, id);
   /** Reads how far the pill is from the right and the bottom of the window. */
   const readCorner = async () => {
     const box = await pill.boundingBox();
@@ -345,9 +385,9 @@ test("stays out of the way of GitHub's chat", async () => {
   };
   await tab.setViewportSize({ height: 800, width: 1280 });
   await expect.poll(readCorner).toEqual([16, 16]);
-  await showChat("small");
+  await showChat(tab, "small");
   await expect.poll(readCorner).toEqual([416, 8]);
-  await showChat("open");
+  await showChat(tab, "open");
   await expect.poll(readCorner).toEqual([576, 8]);
   await tab.evaluate(() => {
     document
@@ -355,18 +395,43 @@ test("stays out of the way of GitHub's chat", async () => {
       ?.style.setProperty("width", "700px");
   });
   await expect.poll(readCorner).toEqual([716, 8]);
-  await showChat("copilot-chat-docked-content");
+  await showChat(tab, "copilot-chat-docked-content");
   await expect.poll(readCorner).toEqual([458, 16]);
 
   // Without room beside it, Pogo goes above the small chat and makes way for the open one.
   await tab.setViewportSize({ height: 800, width: 600 });
   await expect(pill).toBeHidden();
-  await showChat("small");
+  await showChat(tab, "small");
   await expect.poll(readCorner).toEqual([8, 64]);
   await pill.click();
   await expect(panel).toBeInViewport({ ratio: 1 });
   await tab.keyboard.press("Escape");
   await tab.evaluate(() => document.querySelector("#small")?.remove());
   await expect.poll(readCorner).toEqual([8, 8]);
+  await close();
+});
+
+test("keeps what the user types over GitHub's chat when there is no room", async () => {
+  const { askButton, bar, close, composer, field, getDraft, pill, tab } =
+    await start({ address: FILES, html: CHATS + NEWER_UNIFIED });
+  await tab.setViewportSize({ height: 800, width: 600 });
+  await tab.getByText("added", { exact: true }).click({ clickCount: 3 });
+  await askButton.click();
+  await field.fill("Why add?");
+  await showChat(tab, "open");
+  await expect(pill).toBeHidden();
+  await tab.keyboard.press("Enter");
+  await expect(composer).toBeFocused();
+  // A click also needs it to be on top.
+  await composer.click();
+  await tab.keyboard.insertText("Be short.");
+  expect(await getDraft(() => tab.keyboard.press("Enter"))).toContain(
+    "Be short."
+  );
+  await bar.getByRole("button", { name: "Done" }).click();
+  await expect(bar).toBeHidden();
+  await expect(pill).toBeHidden();
+  await showChat(tab);
+  await expect(pill).toBeVisible();
   await close();
 });

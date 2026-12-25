@@ -164,6 +164,47 @@ for (const end of ["finish", "stop"] as const) {
   });
 }
 
+test("keeps the answer while the thread goes on, and loads the thread no more", async () => {
+  const { answer, button, close, message, readAgain, status, t3Code, tab } =
+    await start();
+  const countLoads = () =>
+    t3Code.requests.filter((request) => request.endsWith("/transcript")).length;
+  t3Code.send(message);
+  t3Code.finish("First.");
+  await expect(status).toHaveText("Answered");
+  t3Code.send("And the docs?");
+  await readAgain();
+  await tab.waitForTimeout(500);
+  const loads = countLoads();
+  const asked = t3Code.requests.length;
+  // The thread changes with everything the agent does.
+  t3Code.askUser();
+  await readAgain();
+  await tab.waitForTimeout(500);
+  t3Code.askUser();
+  await tab.waitForTimeout(5500);
+  expect(t3Code.requests.length).toBeGreaterThan(asked);
+  expect(countLoads()).toBe(loads);
+  await expect(status).toHaveText("Answered");
+
+  // The questions can still be sent again.
+  const begin = t3Code.queue(message);
+  await readAgain();
+  await tab.waitForTimeout(500);
+  t3Code.finish("Those too.");
+  await readAgain();
+  await tab.waitForTimeout(500);
+  await expect(status).toHaveText("Answered");
+  begin();
+  await readAgain();
+  await expect(status).toHaveText("Working");
+  t3Code.finish("Second.");
+  await expect(status).toHaveText("Answered");
+  await button("Show answer").click();
+  await expect(answer).toHaveText("Second.");
+  await close();
+});
+
 test("does not follow a draft from before Pogo kept its time", async () => {
   const { close, connect, message, status, t3Code, tab, worker } = await start({
     isConnected: false,
@@ -313,17 +354,20 @@ test("asks T3 Code nothing without a connection or someone who looks", async () 
 
   // GitHub opens its other pages without a page load.
   await tab.evaluate(() =>
-    history.pushState(null, "", "/octo-org/hello-world/pull/124")
-  );
-  await expect(bar).toBeHidden();
-  await expect(pill).toHaveCount(0);
-  await tab.evaluate(() =>
     history.pushState(null, "", "/octo-org/hello-world/issues")
   );
+  await expect(bar).toHaveCount(0);
   await tab.waitForTimeout(500);
   const before = t3Code.requests.length;
-  await tab.waitForTimeout(3500);
+  // Longer than the longest pause while the agent is busy.
+  await tab.waitForTimeout(5500);
   expect(t3Code.requests).toHaveLength(before);
+  await tab.evaluate(() =>
+    history.pushState(null, "", "/octo-org/hello-world/pull/124")
+  );
+  await expect.poll(() => t3Code.requests.length).toBeGreaterThan(before);
+  await expect(bar).toBeHidden();
+  await expect(pill).toHaveCount(0);
   await tab.evaluate(() => history.go(-2));
   await expect(status).toHaveText("Needs you");
 

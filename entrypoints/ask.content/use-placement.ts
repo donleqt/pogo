@@ -122,7 +122,7 @@ export const usePlacement = (host: HTMLElement) => {
     };
   }, [host]);
 
-  /** Moves what is in the corner out of the way of GitHub's chat. */
+  /** Moves what is in the corner out of the way of GitHub's chat. Without room, the questions go over it. */
   const placeCorner = useEffectEvent(() => {
     const corner = findCorner();
     for (const element of [host, elements.current.get(BAR)]) {
@@ -135,9 +135,10 @@ export const usePlacement = (host: HTMLElement) => {
         corner?.bottom ? `${corner.bottom}px` : null
       );
       element?.style.setProperty(
-        "--corner-visibility",
+        "--status-visibility",
         corner ? null : "hidden"
       );
+      element?.style.setProperty("--corner-layer", corner ? null : "1000");
     }
   });
   const [observer] = useState(() => new ResizeObserver(() => placeCorner()));

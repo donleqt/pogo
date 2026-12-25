@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import type { ReactNode } from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { browser } from "wxt/browser";
@@ -14,7 +15,7 @@ const MAX_ACTIONS = 2;
 
 /** The one place in the corner for all Pogo shows there, next to GitHub's own chat. */
 export const CORNER =
-  "fixed right-(--corner-right,var(--side)) bottom-(--corner-bottom,var(--side)) left-(--side) z-40 [--side:1rem] [visibility:var(--corner-visibility,visible)] max-sm:[--side:0.5rem]";
+  "fixed right-(--corner-right,var(--side)) bottom-(--corner-bottom,var(--side)) left-(--side) z-(--corner-layer,40) [--side:1rem] max-sm:[--side:0.5rem]";
 
 /** Shows what the agent does as a small button that opens a panel. The questions take their place while there are any. */
 export const AgentCorner = ({
@@ -67,9 +68,9 @@ export const AgentCorner = ({
       (isOpen ? panel : pill).current?.focus({ preventScroll: true });
     }
   }, [isOpen]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the user can change the actions, and Pogo looks again when they are back
   useEffect(() => {
     if (isOpen) {
-      // Every time, because the user can change them meanwhile.
       browser.runtime
         .sendMessage({ page, type: "actions" } satisfies WorkerRequest)
         .then(
@@ -78,11 +79,16 @@ export const AgentCorner = ({
           () => null
         );
     }
-  }, [isOpen, page]);
+  }, [at, isOpen, page]);
 
   return (
     <div
-      className={`${CORNER} pointer-events-none flex flex-col items-end gap-2`}
+      className={cn(
+        CORNER,
+        "pointer-events-none flex flex-col items-end gap-2",
+        // The status makes way for GitHub's chat, but never what the user types in.
+        shows === "status" && "[visibility:var(--status-visibility,visible)]"
+      )}
     >
       <span className="sr-only" role="status">
         {agent && shows !== "answer"
@@ -97,7 +103,7 @@ export const AgentCorner = ({
           onClose={() => toggle(false)}
           onOpenThread={onOpenThread}
           ref={panel}
-          reply={loaded?.version === agent.version ? loaded.reply : undefined}
+          reply={loaded?.runId === agent.runId ? loaded.reply : undefined}
         />
       ) : null}
       {agent && shows === "status" && !isOpen ? (
