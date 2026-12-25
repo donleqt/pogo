@@ -50,7 +50,7 @@ export const startT3Code = async () => {
     scope: "orchestration:read",
     /** How long a token lasts, in seconds. */
     tokenLife: 3600,
-    /** What it waits for before it gives a token. */
+    /** What it waits for before it gives a token or a ticket. */
     wait: undefined as Promise<unknown> | undefined,
   };
 
@@ -96,8 +96,10 @@ export const startT3Code = async () => {
     ],
     [
       "POST /api/auth/websocket-ticket/rpc",
-      (request) =>
-        isAllowed(request) ? [200, { ticket: "one-time" }] : [401, {}],
+      async (request) => {
+        await t3Code.wait;
+        return isAllowed(request) ? [200, { ticket: "one-time" }] : [401, {}];
+      },
     ],
     [
       "POST /oauth/token",

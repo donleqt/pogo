@@ -39,8 +39,13 @@ export default defineBackground(() => {
     switch (request.type) {
       case "agent":
         return readAgent(request.page);
-      case "checkConnection":
-        return checkConnection();
+      case "checkConnection": {
+        const state = await checkConnection();
+        if (state === "ended") {
+          await tellAll();
+        }
+        return state;
+      }
       case "isConnected":
         return isConnected();
       case "connect": {

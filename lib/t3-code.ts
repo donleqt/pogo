@@ -49,6 +49,8 @@ interface Token {
 
 interface Connection extends Token {
   environmentId: string;
+  /** Stays the same when the token is replaced. */
+  id: string;
   /** The private key cannot be exported, and the token is worth nothing without it. */
   keys: CryptoKeyPair;
   origin: string;
@@ -266,6 +268,7 @@ export const connect = async (text: string): Promise<ConnectResult> => {
           "urn:t3:params:oauth:token-type:environment-bootstrap",
       })),
       environmentId,
+      id: crypto.randomUUID(),
       keys,
       origin,
     };
@@ -444,26 +447,33 @@ const withSocket = async <Result>(
   }
 };
 
-/** Checks the connection for the settings. One that T3 Code ended is forgotten. */
-export const checkConnection = async (): Promise<ConnectionState> => {
+/** Uses the connection once, to see how it is. */
+const tryConnection = async (): Promise<ConnectionState> => {
   try {
     const connection = await openConnection();
     if (connection) {
       await getTicket(connection);
     }
-    // The user can disconnect in another tab meanwhile.
-    return (await isConnected()) ? "connected" : "none";
+    return "connected";
   } catch (error) {
-    if (!(await isConnected())) {
-      return "none";
-    }
     const result = getResult(error);
-    if (result === "expired" || result === "refused") {
-      await disconnect();
-      return "ended";
-    }
-    return result;
+    return result === "expired" || result === "refused" ? "ended" : result;
   }
+};
+
+/** Checks the connection for the settings. One that T3 Code ended is forgotten. */
+export const checkConnection = async (): Promise<ConnectionState> => {
+  const before = await readConnection();
+  const state = before ? await tryConnection() : "none";
+  const now = await readConnection();
+  if (now?.id !== before?.id) {
+    // The user disconnected or connected again meanwhile, so this says nothing about the connection there is now.
+    return now ? checkConnection() : "none";
+  }
+  if (state === "ended") {
+    await disconnect();
+  }
+  return state;
 };
 
 /** A thread, cut down to what Pogo reads. */
@@ -653,21 +663,26 @@ export const readAnswer = async (
   page: PullRequest,
   list: QuestionList
 ): Promise<Answer | null> => {
-  if (!(list.isDrafted && (await isConnected()))) {
+  // Pogo did not always keep when a list was drafted, and an older message can have the same lines.
+  if (!(list.isDrafted && list.draftedAt && (await isConnected()))) {
     return null;
   }
   try {
     const connection = await openConnection();
-    return (
-      (connection &&
-        (await withSocket(connection, async (ask): Promise<Answer> => {
-          const asked = await findAsked(connection, ask, page, list);
-          return asked
-            ? readRun(connection, ask, asked, list)
-            : { status: "unsent" };
-        }))) ??
-      null
-    );
+    const answer =
+      connection &&
+      (await withSocket(connection, async (ask): Promise<Answer> => {
+        const asked = await findAsked(connection, ask, page, list);
+        return asked
+          ? readRun(connection, ask, asked, list)
+          : { status: "unsent" };
+      }));
+    if (answer && (await isConnected())) {
+      return answer;
+    }
+    // The user disconnected meanwhile, so nothing of it stays.
+    read.clear();
+    return null;
   } catch {
     return { status: "unsent" };
   }

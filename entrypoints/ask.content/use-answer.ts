@@ -57,9 +57,13 @@ export const useAnswer = (page: PullRequest, list: QuestionList) => {
     const { signal } = controller;
     const check = async () => {
       await waitUntilSeen(page, signal);
+      if (signal.aborted) {
+        return;
+      }
       const next: Answer | null = await browser.runtime
         .sendMessage({ page, type: "answer" } satisfies WorkerRequest)
-        .catch(() => null);
+        // Chrome can end the background script meanwhile, which says nothing about the connection.
+        .catch(() => ({ status: "unsent" }));
       if (!signal.aborted && show(next)) {
         setTimeout(check, PAUSE);
       }

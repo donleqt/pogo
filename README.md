@@ -92,7 +92,8 @@ If you turn on **Answers from T3 Code** and connect:
   questions, until the answer is there. It reads the messages of those threads
   to find your questions and the answer. It never opens your other threads.
 - The key stays in Pogo's own storage in your browser, where no web page can
-  read it. The answer is on the page while you have it open and is never saved.
+  read it. The answer is never saved. While you have it open it is part of the
+  page, so GitHub could read it.
 - Pogo talks only to T3 Code on this computer, never to another one.
 
 To end it, turn the switch off or press **Disconnect**. Pogo then forgets the

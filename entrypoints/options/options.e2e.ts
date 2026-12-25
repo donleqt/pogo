@@ -328,6 +328,7 @@ const READ_CONNECTION = `new Promise((done) => {
   };
 })`;
 const ENVIRONMENT = "GET /.well-known/t3/environment";
+const TICKET = "POST /api/auth/websocket-ticket/rpc";
 
 test("connects to T3 Code only on this computer, and only to read", async () => {
   const t3Code = await startT3Code();
@@ -460,6 +461,28 @@ test("shows the connection as it is in every tab", async () => {
   await comeBack();
   await expect(tab.getByText("Connected")).toBeHidden();
   await expect(toggle).not.toBeChecked();
+
+  // A late answer about an ended connection leaves the one that replaced it.
+  t3Code.codes.add("BCDEFGHJ2345").add("CDEFGHJK2345");
+  await connect("BCDEFGHJ2345");
+  await comeBack();
+  await expect(tab.getByText("Connected")).toBeVisible();
+  const late = Promise.withResolvers<void>();
+  t3Code.wait = late.promise;
+  const seen = t3Code.requests.length;
+  await comeBack();
+  await expect.poll(() => t3Code.requests.slice(seen)).toContain(TICKET);
+  t3Code.wait = undefined;
+  t3Code.endConnections();
+  await tab.getByRole("button", { name: "Disconnect" }).click();
+  await toggle.click();
+  await tab.getByLabel("Code from T3 Code").fill("CDEFGHJK2345");
+  await tab.keyboard.press("Enter");
+  await expect(tab.getByText("Connected")).toBeFocused();
+  late.resolve();
+  await tab.waitForTimeout(500);
+  expect(await tab.evaluate(READ_CONNECTION)).toHaveLength(1);
+  await tab.getByRole("button", { name: "Disconnect" }).click();
 
   // One click brings the window back and disconnects. The look at the connection ends first.
   t3Code.codes.add("STUVWXYZ2345");
