@@ -32,6 +32,17 @@ export default defineContentScript({
     );
     document.adoptedStyleSheets.push(mark);
 
+    /** Ends this script, unless the switch is on. A page that was asleep can hear late, or never, that it went off. */
+    const stopIfOff = async () => {
+      if (
+        ctx.isValid &&
+        !(await browser.runtime
+          .sendMessage("isOn" satisfies WorkerRequest)
+          .catch(() => false))
+      ) {
+        ctx.abort();
+      }
+    };
     const answer = (
       request: PageRequest,
       _: unknown,
@@ -40,18 +51,14 @@ export default defineContentScript({
       if (request === "isThere") {
         reply(true);
       } else if (request === "stop") {
-        ctx.abort();
+        stopIfOff();
       }
     };
     browser.runtime.onMessage.addListener(answer);
-    // A page the user goes back to was asleep, and missed being told to stop.
-    ctx.addEventListener(window, "pageshow", async ({ persisted }) => {
-      if (
-        persisted &&
-        ctx.isValid &&
-        !(await browser.runtime.sendMessage("isOn" satisfies WorkerRequest))
-      ) {
-        ctx.abort();
+    // A page the user goes back to missed being told to stop.
+    ctx.addEventListener(window, "pageshow", ({ persisted }) => {
+      if (persisted) {
+        stopIfOff();
       }
     });
     ctx.onInvalidated(() => {

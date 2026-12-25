@@ -669,6 +669,57 @@ test("stops on a page the user goes back to", async () => {
   await context.close();
 });
 
+test("keeps a question in a sleeping tab when the switch goes off and on", async () => {
+  const {
+    askButton,
+    context,
+    expectTabsTold,
+    field,
+    holdTab,
+    show,
+    stopWorker,
+    switchAccess,
+    tab,
+  } = await launch();
+  await show(`${FILES}#diff-0bR4`, NEWER_UNIFIED);
+  await askButton.click();
+  await field.fill("Why?");
+  const releaseTab = await holdTab();
+  await switchAccess(false);
+  await expectTabsTold(false);
+  await switchAccess(true);
+  await expectTabsTold(true);
+  await stopWorker();
+  await releaseTab();
+  // It hears about both only now.
+  await tab.waitForTimeout(1000);
+  await expect(field).toHaveValue("Why?");
+  await tab.keyboard.press("Escape");
+  await waitForPogo(tab, "kept");
+  await context.close();
+});
+
+test("stops in a sleeping tab once it wakes up with the switch off", async () => {
+  const {
+    askButton,
+    context,
+    expectTabsTold,
+    holdTab,
+    show,
+    stopWorker,
+    switchAccess,
+  } = await launch();
+  await show(`${FILES}#diff-0bR4`, NEWER_UNIFIED);
+  await expect(askButton).toHaveCount(1);
+  const releaseTab = await holdTab();
+  await switchAccess(false);
+  await expectTabsTold(false);
+  await stopWorker();
+  await releaseTab();
+  await expect(askButton).toHaveCount(0);
+  await context.close();
+});
+
 test("scrolls the whole box into view", async () => {
   const { askButton, context, show, tab } = await launch();
   await show(
