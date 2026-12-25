@@ -1,0 +1,207 @@
+import { expect, test } from "@playwright/test";
+import { FILES, launch } from "../../test/ask-page";
+import { NEWER_UNIFIED } from "../../test/diff-page";
+import { startT3Code } from "../../test/t3-code";
+
+// Each test waits for Pogo to look again a few times.
+test.describe.configure({ mode: "parallel" });
+
+const DRAFT = /^Draft/u;
+
+/** Starts on a page with one drafted question, which nobody sent yet. */
+const start = async ({ isConnected = true, tokenLife = 3600 } = {}) => {
+  const t3Code = Object.assign(await startT3Code(), { tokenLife });
+  const extension = await launch({ t3Port: t3Code.port });
+  const { askButton, bar, connect, context, field, getDraft, show, tab } =
+    extension;
+  if (isConnected) {
+    await connect();
+  }
+  await show(FILES, NEWER_UNIFIED);
+  await tab.getByText("added", { exact: true }).click({ clickCount: 3 });
+  await askButton.click();
+  await field.fill("Why add?");
+  await tab.keyboard.press("Alt+Enter");
+  const message =
+    (await getDraft(() => bar.getByRole("button", { name: DRAFT }).click())) ??
+    "";
+  return {
+    ...extension,
+    answer: tab.getByRole("region", { name: "Answer" }),
+    button: (name: string) => bar.getByRole("button", { exact: true, name }),
+    close: async () => {
+      await context.close();
+      t3Code.close();
+    },
+    message,
+    status: bar.getByRole("status"),
+    t3Code,
+  };
+};
+
+test("shows what the agent does, and its answer when the user asks for it", async () => {
+  const { answer, bar, button, close, message, status, t3Code, tab, worker } =
+    await start();
+  await expect(status).toHaveText("Opened in T3 Code");
+  await expect(bar.getByRole("button")).toHaveText(["", "Open thread", "Done"]);
+
+  t3Code.send(`Keep it short. ${message}`);
+  await expect(status).toHaveText("Agent is working");
+  await expect(bar.getByRole("button")).toHaveText(["Open thread", "Done"]);
+  t3Code.askUser();
+  await expect(status).toHaveText("Agent needs you");
+
+  t3Code.finish("1. **Because** of `kept`.");
+  await expect(status).toHaveText("Answered");
+  await expect(answer).toBeHidden();
+  await button("Show answer").click();
+  await expect(answer).toContainText("Because of kept.");
+  await expect(answer.getByRole("listitem")).toHaveCount(1);
+  const asked = t3Code.requests.length;
+
+  // It stays while T3 Code is closed, and nothing of it is kept in the browser.
+  t3Code.isOpen = false;
+  await tab.waitForTimeout(3500);
+  expect(t3Code.requests).toHaveLength(asked);
+  await expect(answer).toBeVisible();
+  const stored = await worker.evaluate(
+    "Promise.all([chrome.storage.local.get(), chrome.storage.session.get(), chrome.storage.sync.get()]).then(JSON.stringify)"
+  );
+  expect(stored).toContain("Why add?");
+  expect(stored).not.toContain("Because");
+  expect(stored).not.toContain("secret-");
+
+  await button("Hide answer").click();
+  await expect(answer).toBeHidden();
+  await button("Done").click();
+  await expect(bar).toBeHidden();
+  await close();
+});
+
+test("keeps following while a message waits, a token ends or T3 Code is closed", async () => {
+  // So short that every look needs a new one.
+  const { answer, bar, button, close, message, status, t3Code, tab } =
+    await start({ tokenLife: 60 });
+  t3Code.send("Something else.");
+  t3Code.queue();
+  await tab.waitForTimeout(3500);
+  await expect(status).toHaveText("Opened in T3 Code");
+  t3Code.send(message);
+  await expect(status).toHaveText("Agent is working");
+
+  t3Code.isOpen = false;
+  await expect(status).toHaveText("Opened in T3 Code");
+  await expect(bar.getByRole("button")).toHaveText(["", "Open thread", "Done"]);
+  t3Code.isOpen = true;
+  t3Code.stop();
+  await expect(status).toHaveText("Agent stopped");
+  await expect(bar.getByRole("button")).toHaveText(["Open thread", "Done"]);
+
+  // Sent again, the newest message counts.
+  t3Code.send(message);
+  t3Code.finish("Second try.");
+  await expect(status).toHaveText("Answered");
+  await button("Show answer").click();
+  await expect(answer).toHaveText("Second try.");
+  await close();
+});
+
+test("shows a reply as text that can load nothing and run nothing", async () => {
+  const { answer, button, close, context, message, t3Code, tab } =
+    await start();
+  const loaded: string[] = [];
+  context.on("request", (request) => loaded.push(request.url()));
+  t3Code.send(message);
+  t3Code.finish(
+    [
+      "![A picture](https://example.com/pixel.png)",
+      '<img src="https://example.com/pixel.png" onerror="document.title = 1">',
+      '<script>document.title = "1"</script>',
+      '<iframe src="https://example.com/frame"></iframe>',
+      "[safe](https://example.com/page) [script](javascript:alert(1)) [plain](http://example.com) [data](data:text/html,hi)",
+      '<a href="javascript:alert(1)">raw</a>',
+      "```html\n<b>code</b>\n```",
+    ].join("\n\n")
+  );
+  await button("Show answer").click();
+  await expect(answer).toContainText("A picture");
+  await expect(answer).toContainText("<script>");
+  await expect(answer).toContainText("<b>code</b>");
+  await expect(
+    answer.locator("img, script, iframe, style, link, object, b")
+  ).toHaveCount(0);
+  await expect(answer.getByRole("link", { name: "safe" })).toHaveAttribute(
+    "href",
+    "https://example.com/page"
+  );
+  await expect(
+    answer.locator(
+      '[src], [style], [href]:not([href^="https:"][rel="noreferrer"])'
+    )
+  ).toHaveCount(0);
+  expect(loaded.filter((url) => url.includes("example.com"))).toEqual([]);
+  expect(await tab.title()).not.toBe("1");
+  await close();
+});
+
+test("asks T3 Code nothing without a connection or someone who looks", async () => {
+  const {
+    bar,
+    close,
+    connect,
+    message,
+    settingsUrl,
+    context,
+    status,
+    t3Code,
+    tab,
+    worker,
+  } = await start({ isConnected: false });
+  /** Runs code where Pogo's script on the page runs. */
+  const runBesidePogo = (code: string) =>
+    worker.evaluate(`
+      chrome.tabs.query({ url: "https://github.com/*" }).then(([{ id }]) =>
+        chrome.scripting.executeScript({ func: async () => { ${code} }, target: { tabId: id } })
+      )
+    `);
+  /** Stands in for another tab in front, which Playwright does not let the page notice. */
+  const setHidden = (isHidden: boolean) =>
+    runBesidePogo(`
+      Object.defineProperty(document, "hidden", { configurable: true, value: ${isHidden} });
+      document.dispatchEvent(new Event("visibilitychange"));
+    `);
+  t3Code.send(message);
+  await tab.waitForTimeout(3500);
+  await expect(status).toHaveText("Opened in T3 Code");
+  expect(t3Code.requests).toEqual([]);
+
+  // An open page follows once Pogo is connected, and stops when it is not.
+  await connect();
+  await expect(status).toHaveText("Agent is working");
+
+  // A script on the page cannot end or change the connection.
+  await runBesidePogo(
+    'await chrome.runtime.sendMessage({ type: "disconnect" }).catch(() => null)'
+  );
+  await setHidden(true);
+  await tab.waitForTimeout(3500);
+  const seen = t3Code.requests.length;
+  await tab.waitForTimeout(3500);
+  expect(t3Code.requests).toHaveLength(seen);
+  t3Code.askUser();
+  await setHidden(false);
+  await expect(status).toHaveText("Agent needs you");
+
+  const settings = await context.newPage();
+  await settings.goto(settingsUrl);
+  await settings.getByRole("button", { name: "Disconnect" }).click();
+  await expect(
+    settings.getByRole("switch", { name: "Answers from T3 Code" })
+  ).toBeFocused();
+  await expect(status).toHaveText("Opened in T3 Code");
+  const asked = t3Code.requests.length;
+  await tab.waitForTimeout(3500);
+  expect(t3Code.requests).toHaveLength(asked);
+  await expect(bar.getByRole("button")).toHaveText(["", "Open thread", "Done"]);
+  await close();
+});

@@ -21,7 +21,7 @@ const SCRIPT = {
 /**
  * What the background script tells the script on the page. `open` is answered
  * with whether it opened the box, and `isThere` with true. `changed` says that a
- * list of questions did.
+ * list of questions did, or the connection to T3 Code.
  */
 export type PageRequest = "changed" | "isThere" | "open" | "stop";
 
@@ -30,13 +30,23 @@ export type PageRequest = "changed" | "isThere" | "open" | "stop";
  * whether the switch is on, and `shortcut` with the keys that open the box, or
  * nothing when none are set. `draft` is answered with whether it opened. The rest
  * is answered with the list of questions, or null when it did not work.
+ * `answer` is answered with what became of the drafted questions.
  */
 export type WorkerRequest =
   | "isOn"
   | "shortcut"
   | { change: QuestionChange; page: PullRequest; type: "change" }
   | { message: string; page: PullRequest; type: "draft" }
-  | { page: PullRequest; type: "draftList" | "read" };
+  | { page: PullRequest; type: "answer" | "draftList" | "read" };
+
+/**
+ * What Pogo's own pages ask the background script. `agent` is answered with what
+ * the agent does, and the rest is about the connection to T3 Code.
+ */
+export type OwnRequest =
+  | { invite: string; type: "connect" }
+  | { page: PullRequest; type: "agent" }
+  | { type: "checkConnection" | "disconnect" | "isConnected" };
 
 const tell = (tabId: number, request: PageRequest) =>
   // Most tabs have no script to answer.
@@ -65,7 +75,7 @@ const storedState = storage.defineItem<"current" | "updated">(
   "session:questions"
 );
 
-const tellAll = async () => {
+export const tellAll = async () => {
   for (const { id } of await browser.tabs.query({ url: GITHUB })) {
     if (id !== undefined) {
       tell(id, "changed");
@@ -136,8 +146,9 @@ export const draftQuestions = (page: PullRequest) =>
     if (getWaiting(list).length === 0) {
       return list;
     }
+    const draftedAt = Date.now();
     await sendToThread(page, buildDraft(list.questions));
-    return { ...list, isDrafted: true };
+    return { ...list, draftedAt, isDrafted: true };
   });
 
 /** Runs the script on an open page, unless it is there. A second one would replace it, and lose what the user typed. */

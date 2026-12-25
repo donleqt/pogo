@@ -54,6 +54,8 @@ Add, edit, reorder or remove actions in the settings, behind the gear in the pop
 
 **Ask agent and review count**, in the settings, is one switch for both. The count is the number of pull requests that ask you personally for a review, on the Pogo icon and in the popup. It needs you to be signed in to GitHub in the same browser. The switch is off until you turn it on.
 
+**Answers from T3 Code**, in the settings, shows on the pull request what your agent is doing with the questions on your list, and its answer. T3 Code has to run on the same computer. The switch is off until you turn it on and connect with a code from T3 Code.
+
 Press <kbd>Alt</kbd>+<kbd>P</kbd> with lines selected to ask about them, once **Ask agent** is on. Otherwise it runs the first action in the popup, which is **Open thread** until you change the list. Change the shortcut at `chrome://extensions/shortcuts`.
 
 ## Privacy
@@ -80,6 +82,22 @@ change" for GitHub. Pogo then does three things there:
   number stays in your browser.
 
 Turning the switch off removes the access, and the script stops in every tab.
+
+If you turn on **Answers from T3 Code** and connect:
+
+- The key Pogo gets can read all your threads in T3 Code on this computer. It
+  cannot send or change anything, and Pogo refuses a key that can.
+- Pogo uses it to look up the threads linked to a pull request: when you open
+  Pogo there, and every few seconds while you look at a page with drafted
+  questions, until the answer is there. It reads the messages of those threads
+  to find your questions and the answer. It never opens your other threads.
+- The key stays in Pogo's own storage in your browser, where no web page can
+  read it. The answer is on the page while you have it open and is never saved.
+- Pogo talks only to T3 Code on this computer, never to another one.
+
+To end it, turn the switch off or press **Disconnect**. Pogo then forgets the
+key at once. Remove its entry in T3 Code too, under **Settings → Sharing &
+access → Authorized clients**.
 
 Pogo sends nothing else anywhere.
 

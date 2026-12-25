@@ -1,0 +1,200 @@
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import type { IncomingMessage } from "node:http";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { text } from "node:stream/consumers";
+import { WebSocketServer } from "ws";
+
+const THREAD = "0a1b2c3d-0000-4000-8000-000000000001";
+
+const nameRun = (count: number) => `run:thread:${THREAD}:ordinal:${count}`;
+
+/** An entry of a thread, as T3 Code 0.1.17 sends it, without what Pogo does not read. */
+const buildItem = (item: object, position: number) => ({
+  item: { status: "completed", threadId: THREAD, ...item },
+  position,
+  sourceThreadId: THREAD,
+  visibility: "local",
+});
+
+/**
+ * Starts a stand-in for T3 Code 0.1.17, with one thread linked to a pull
+ * request. Its answers have the shape of recorded ones, with made-up content.
+ */
+export const startT3Code = async () => {
+  const runs: { id: string; status: string }[] = [];
+  const items: object[] = [];
+  const tokens = new Set<string>();
+  const row = {
+    archivedAt: null,
+    id: THREAD,
+    latestRunId: null as string | null,
+    latestUserMessageAt: null as string | null,
+    pendingRuntimeRequest: null as object | null,
+    status: "idle",
+    updatedAt: new Date().toISOString(),
+  };
+  const t3Code = {
+    /** The codes that can still be used. */
+    codes: new Set(["ABCDEFGH2345"]),
+    /** Whether it answers at all. */
+    isOpen: true as boolean,
+    pullRequest: "octo-org/hello-world#123",
+    protocol: 2,
+    /** Everything it was asked, by address or by query. */
+    requests: [] as string[],
+    /** What it gives, whatever was asked for. */
+    scope: "orchestration:read",
+    /** How long a token lasts, in seconds. */
+    tokenLife: 3600,
+  };
+
+  const setStatus = (status: string, changes: Partial<typeof row> = {}) => {
+    Object.assign(row, {
+      latestRunId: runs.at(-1)?.id,
+      pendingRuntimeRequest: null,
+      status,
+      updatedAt: new Date().toISOString(),
+      ...changes,
+    });
+    Object.assign(runs.at(-1) ?? {}, { status });
+  };
+  const add = (item: object) => {
+    items.push(buildItem({ runId: runs.at(-1)?.id, ...item }, items.length));
+  };
+
+  const isAllowed = ({ headers }: IncomingMessage) =>
+    Boolean(headers.dpop) &&
+    tokens.has(headers.authorization?.replace("DPoP ", "") ?? "");
+
+  const answers: Record<
+    string,
+    (request: IncomingMessage) => Promise<[number, object]> | [number, object]
+  > = {
+    "GET /.well-known/t3/environment": () => [
+      200,
+      {
+        environmentId: "0a1b2c3d-0000-4000-8000-000000000000",
+        orchestrationProtocolVersion: t3Code.protocol,
+        serverVersion: "0.1.17",
+      },
+    ],
+    [`GET /api/orchestration/threads/${THREAD}/transcript`]: (request) =>
+      isAllowed(request)
+        ? [200, { items, threadId: THREAD, updatedAt: row.updatedAt }]
+        : [401, {}],
+    "POST /api/auth/websocket-ticket/rpc": (request) =>
+      isAllowed(request) ? [200, { ticket: "one-time" }] : [401, {}],
+    "POST /oauth/token": async (request) => {
+      const subject =
+        new URLSearchParams(await text(request)).get("subject_token") ?? "";
+      if (!(t3Code.codes.delete(subject) || tokens.delete(subject))) {
+        return [401, { code: "auth_invalid", reason: "invalid_credential" }];
+      }
+      const token = `secret-${randomUUID()}`;
+      tokens.add(token);
+      return [
+        200,
+        {
+          access_token: token,
+          expires_in: t3Code.tokenLife,
+          scope: t3Code.scope,
+          token_type: "DPoP",
+        },
+      ];
+    },
+  };
+  const queries: Record<string, (payload: never) => object> = {
+    "orchestration.getThreadFamily": () => ({ threads: [row] }),
+    "orchestration.getThreadProjection": () => ({ runs }),
+    "pullRequests.linkedThreads": ({
+      number,
+      repository,
+    }: {
+      number: number;
+      repository: string;
+    }) => ({
+      threads:
+        `${repository}#${number}` === t3Code.pullRequest
+          ? [{ archivedAt: null, id: THREAD }]
+          : [],
+    }),
+  };
+
+  const server = createServer(async (request, response) => {
+    if (!t3Code.isOpen) {
+      request.destroy();
+      return;
+    }
+    response.setHeader("access-control-allow-origin", "*");
+    if (request.method === "OPTIONS") {
+      response.setHeader(
+        "access-control-allow-headers",
+        "authorization,content-type,dpop,x-t3-orchestration-protocol"
+      );
+      response.writeHead(204).end();
+      return;
+    }
+    const name = `${request.method} ${request.url}`;
+    t3Code.requests.push(name);
+    const [status, body] = (await answers[name]?.(request)) ?? [404, {}];
+    response.setHeader("content-type", "application/json");
+    response.writeHead(status).end(JSON.stringify(body));
+  });
+  new WebSocketServer({ server }).on("connection", (socket) => {
+    socket.on("message", (data) => {
+      const { id, payload, tag } = JSON.parse(String(data));
+      t3Code.requests.push(tag);
+      socket.send(
+        JSON.stringify({
+          _tag: "Exit",
+          exit: queries[tag]
+            ? { _tag: "Success", value: queries[tag](payload as never) }
+            : { _tag: "Failure" },
+          requestId: id,
+        })
+      );
+    });
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+
+  return Object.assign(t3Code, {
+    /** The agent asks the user something, and waits. */
+    askUser: () =>
+      setStatus("running", {
+        pendingRuntimeRequest: { blocking: true, kind: "user_input" },
+      }),
+    close: () => {
+      server.closeAllConnections();
+      server.close();
+    },
+    /** Ends every connection, as the user can in T3 Code. */
+    endConnections: () => tokens.clear(),
+    /** The run ends with this reply. */
+    finish: (reply: string) => {
+      add({ text: "Let me look.", type: "assistant_message" });
+      add({ text: reply, type: "assistant_message" });
+      setStatus("completed");
+    },
+    port: (server.address() as AddressInfo).port,
+    /** The user sends a message, and the agent starts. */
+    send: (message: string) => {
+      const startedAt = new Date().toISOString();
+      runs.push({ id: nameRun(runs.length + 1), status: "running" });
+      add({
+        createdBy: "user",
+        startedAt,
+        text: message,
+        type: "user_message",
+      });
+      setStatus("running", { latestUserMessageAt: startedAt });
+    },
+    /** The user sends a message while the agent works, so it waits, and is not in the thread yet. */
+    queue: () =>
+      setStatus("running", { latestUserMessageAt: new Date().toISOString() }),
+    /** The user stops the run. */
+    stop: () => setStatus("interrupted"),
+  });
+};

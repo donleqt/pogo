@@ -53,13 +53,15 @@ const openPopup = async (browser: CDPSession, extensionId: string) => {
 /**
  * Starts Chromium with the built extension. Reuse a profile folder to restart
  * the same browser. `githubPort` is where the extension's own requests to
- * GitHub go. Each start installs Pogo anew, which opens its welcome page. That
+ * GitHub go, and `t3Port` those to T3 Code, so no test reaches the one on this
+ * computer. Each start installs Pogo anew, which opens its welcome page. That
  * page is closed unless `keepWelcome` is set.
  */
 export const launchExtension = async ({
   githubPort = 9,
   keepWelcome = false,
   profile = "",
+  t3Port = 9,
 } = {}) => {
   const context = await chromium.launchPersistentContext(profile, {
     args: [
@@ -67,7 +69,7 @@ export const launchExtension = async ({
       `--load-extension=${EXTENSION}`,
       "--enable-unsafe-extension-debugging",
       // The routes below do not cover tabs the extension opens, so every other host points at a closed local port.
-      `--host-resolver-rules=MAP github.com 127.0.0.1:${githubPort}, MAP * 127.0.0.1:9`,
+      `--host-resolver-rules=MAP github.com 127.0.0.1:${githubPort}, MAP 127.0.0.1:3773 127.0.0.1:${t3Port}, MAP * 127.0.0.1:9`,
       "--ignore-certificate-errors",
     ],
     channel: "chromium",
@@ -110,6 +112,18 @@ export const launchExtension = async ({
   };
 
   return {
+    /** Connects Pogo to T3 Code in the settings, in a tab of its own. */
+    connect: async (code = "ABCDEFGH2345") => {
+      const settings = await context.newPage();
+      await settings.goto(settingsUrl);
+      await settings
+        .getByRole("switch", { name: "Answers from T3 Code" })
+        .click();
+      await settings.getByLabel("Code from T3 Code").fill(code);
+      await settings.keyboard.press("Enter");
+      await expect(settings.getByText("Connected")).toBeFocused();
+      await settings.close();
+    },
     allowGitHub,
     /** Answers the page's own requests for an address, as GitHub would. Nothing there is a 404. */
     answer: (
@@ -222,11 +236,14 @@ export const launchExtension = async ({
       }
       const settings = await context.newPage();
       await settings.goto(settingsUrl);
+      const toggle = settings.getByRole("switch", {
+        name: "Ask agent and review count",
+      });
       // A profile that is used again has it on already.
-      if ((await settings.getByRole("switch").isChecked()) !== on) {
-        await settings.getByRole("switch").click();
+      if ((await toggle.isChecked()) !== on) {
+        await toggle.click();
       }
-      await expect(settings.getByRole("switch")).toBeChecked({ checked: on });
+      await expect(toggle).toBeChecked({ checked: on });
       await settings.close();
     },
     tab,

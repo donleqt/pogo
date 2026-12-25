@@ -50,6 +50,7 @@ import type { OpenIn } from "@/lib/thread-bridge";
 import { storedOpenIn } from "@/lib/thread-bridge";
 import { useAccess } from "@/lib/use-access";
 import { ActionForm } from "./action-form";
+import { Answers } from "./answers";
 
 /** Opens with the action to edit, or with nothing to add one. */
 const formDialog = DialogPrimitive.createHandle<Action | undefined>();
@@ -61,10 +62,12 @@ const showFailure = () =>
 
 export const App = ({
   savedActions,
+  savedConnected,
   savedOn,
   savedOpenIn,
 }: {
   savedActions: Action[];
+  savedConnected: boolean;
   savedOn: boolean;
   savedOpenIn: OpenIn;
 }) => {
@@ -244,6 +247,12 @@ export const App = ({
           }}
         />
       </Field>
+
+      <Answers
+        isAskOn={on}
+        onFailure={showFailure}
+        savedConnected={savedConnected}
+      />
 
       <DialogPrimitive.Root disablePointerDismissal handle={formDialog}>
         {({ payload: action }) => (

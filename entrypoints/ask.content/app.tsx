@@ -17,6 +17,7 @@ import { AskBox, AskButton, nameDraft } from "./ask-box";
 import { Host } from "./host";
 import { QuestionBar } from "./question-bar";
 import { QuestionCard } from "./question-card";
+import { useAnswer } from "./use-answer";
 import { useNewQuestion } from "./use-new-question";
 import { BAR, usePlacement } from "./use-placement";
 import { useQuestions } from "./use-questions";
@@ -49,6 +50,7 @@ const PullRequestQuestions = ({
   const isBusy = useRef<boolean>(false);
   const questions = useQuestions(ctx, page);
   const { change, list, places } = questions;
+  const agent = useAnswer(page, list);
   const { elements, focusNext, isDark, typing, ...placement } =
     usePlacement(host);
 
@@ -332,6 +334,7 @@ const PullRequestQuestions = ({
           name={BAR}
         >
           <QuestionBar
+            answer={agent}
             isFailed={questions.isFailed}
             isShown={list.questions.length > 0 && step === "button" && !editing}
             list={list}
