@@ -105,22 +105,19 @@ export const startT3Code = async () => {
       ];
     },
   };
-  const queries: Record<string, (payload: never) => object> = {
-    "orchestration.getThreadFamily": () => ({ threads: [row] }),
-    "orchestration.getThreadProjection": () => ({ runs }),
-    "pullRequests.linkedThreads": ({
-      number,
-      repository,
-    }: {
-      number: number;
-      repository: string;
-    }) => ({
-      threads:
-        `${repository}#${number}` === t3Code.pullRequest
-          ? [{ archivedAt: null, id: THREAD }]
-          : [],
-    }),
-  };
+  const queries = new Map<string, (payload: never) => object>([
+    ["orchestration.getThreadFamily", () => ({ threads: [row] })],
+    ["orchestration.getThreadProjection", () => ({ runs })],
+    [
+      "pullRequests.linkedThreads",
+      ({ number, repository }: { number: number; repository: string }) => ({
+        threads:
+          `${repository}#${number}` === t3Code.pullRequest
+            ? [{ archivedAt: null, id: THREAD }]
+            : [],
+      }),
+    ],
+  ]);
 
   const server = createServer(async (request, response) => {
     if (!t3Code.isOpen) {
@@ -145,12 +142,13 @@ export const startT3Code = async () => {
   new WebSocketServer({ server }).on("connection", (socket) => {
     socket.on("message", (data) => {
       const { id, payload, tag } = JSON.parse(String(data));
+      const query = queries.get(tag);
       t3Code.requests.push(tag);
       socket.send(
         JSON.stringify({
           _tag: "Exit",
-          exit: queries[tag]
-            ? { _tag: "Success", value: queries[tag](payload as never) }
+          exit: query
+            ? { _tag: "Success", value: query(payload as never) }
             : { _tag: "Failure" },
           requestId: id,
         })

@@ -139,7 +139,9 @@ test("shows a reply as text that can load nothing and run nothing", async () => 
       '[src], [style], [href]:not([href^="https:"][rel="noreferrer"])'
     )
   ).toHaveCount(0);
-  expect(loaded.filter((url) => url.includes("example.com"))).toEqual([]);
+  expect(loaded.map((url) => new URL(url).hostname)).not.toContain(
+    "example.com"
+  );
   expect(await tab.title()).not.toBe("1");
   await close();
 });
