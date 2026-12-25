@@ -37,15 +37,6 @@ export interface Lookup {
   shown: KnownLines[];
 }
 
-/** Waits for commits, but not for long. Null when they take longer. */
-export const waitForCommits = <Found>(commits: Promise<Found>) =>
-  Promise.race([
-    commits,
-    new Promise<null>((done) => {
-      setTimeout(done, MAX_WAIT, null);
-    }),
-  ]);
-
 /** Follows the list of questions about a pull request, and where on the page each one belongs. */
 export const useQuestions = (ctx: ContentScriptContext, page: PullRequest) => {
   const [list, setList] = useState(NO_QUESTIONS);
@@ -142,10 +133,20 @@ export const useQuestions = (ctx: ContentScriptContext, page: PullRequest) => {
       }
       isDrafting.current = true;
       try {
-        await waitForCommits(Promise.all(lookups.current.values()));
+        await Promise.race([
+          Promise.all(lookups.current.values()),
+          new Promise((done) => {
+            setTimeout(done, MAX_WAIT);
+          }),
+        ]);
         // Pogo can be turned off while it waits.
         if (ctx.isValid) {
-          setIsFailed(!(await send({ page, type: "draftList" })));
+          const next = await send({ page, type: "draftList" });
+          setIsFailed(!next);
+          if (next) {
+            // The next draft does not wait for these.
+            lookups.current.clear();
+          }
         }
       } finally {
         isDrafting.current = false;

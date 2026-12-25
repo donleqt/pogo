@@ -28,16 +28,18 @@ export type PageRequest = "changed" | "isThere" | "open" | "stop";
 /**
  * What the script on the page asks the background script. `isOn` is answered with
  * whether the switch is on, and `shortcut` with the keys that open the box, or
- * nothing when none are set. `draft` is answered with whether it opened. The rest
- * is answered with the list of questions, or null when it did not work.
+ * nothing when none are set. `openThread` is answered with whether it opened. The
+ * rest is answered with the list of questions, or null when it did not work.
  * `answer` is answered with what became of the drafted questions.
  */
 export type WorkerRequest =
   | "isOn"
   | "shortcut"
   | { change: QuestionChange; page: PullRequest; type: "change" }
-  | { message: string; page: PullRequest; type: "draft" }
-  | { page: PullRequest; type: "answer" | "draftList" | "read" };
+  | {
+      page: PullRequest;
+      type: "answer" | "draftList" | "openThread" | "read";
+    };
 
 /**
  * What Pogo's own pages ask the background script. `agent` is answered with what

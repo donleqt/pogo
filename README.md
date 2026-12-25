@@ -38,7 +38,7 @@ To run a release by hand instead:
 
 ## Actions
 
-- **Ask agent**, on the page: drafts your question with the file, the lines and a link. Drag over code in the diff or click a line number, then click the **Ask agent** button that appears there. Turn it on in the popup or the settings.
+- **Ask agent**, on the page: drafts your question with the file, the lines and a link. Drag over code in the diff or click a line number, then click the **Ask agent** button that appears there. Turn it on in the popup or the settings. Your question stays under its lines until you press **Done**.
 - **Add to list**, in the same box: keeps the question while you read on, then drafts all of them in one message.
 - **Open thread**: opens the thread without a message.
 - **Babysit**: asks the thread to look after the pull request until it is ready to merge.
@@ -54,7 +54,7 @@ Add, edit, reorder or remove actions in the settings, behind the gear in the pop
 
 **Ask agent and review count**, in the settings, is one switch for both. The count is the number of pull requests that ask you personally for a review, on the Pogo icon and in the popup. It needs you to be signed in to GitHub in the same browser. The switch is off until you turn it on.
 
-**Answers from T3 Code**, in the settings, shows on the pull request what your agent is doing with the questions on your list, and its answer. T3 Code has to run on the same computer. The switch is off until you turn it on and connect with a code from T3 Code.
+**Answers from T3 Code**, in the settings, shows on the pull request what your agent is doing with your questions, and its answer. T3 Code has to run on the same computer. The switch is off until you turn it on and connect with a code from T3 Code.
 
 Press <kbd>Alt</kbd>+<kbd>P</kbd> with lines selected to ask about them, once **Ask agent** is on. Otherwise it runs the first action in the popup, which is **Open thread** until you change the list. Change the shortcut at `chrome://extensions/shortcuts`.
 
@@ -75,8 +75,8 @@ change" for GitHub. Pogo then does three things there:
   to GitHub.
 - When you ask about lines, it reads from GitHub which commits the diff compares
   and the file you ask about, to link to the exact commit. When you load a pull
-  request that still has questions on its list, it reads their files again, to
-  show each question at the right lines. The files never leave the page.
+  request that still shows your questions, it reads their files again, to show
+  each question at the right lines. The files never leave the page.
 - It asks GitHub every few minutes, and when you open Pogo, how many pull
   requests wait for your review, using the login your browser already has. The
   number stays in your browser.
@@ -103,11 +103,11 @@ access → Authorized clients**.
 Pogo sends nothing else anywhere.
 
 Pogo keeps your actions and settings in your browser. It also keeps the
-questions on a list there, with their files, line numbers and links but never
-the code, until you press **Done** or Chrome starts again. Turning Pogo off at
-`chrome://extensions` ends the list too. If Chrome updates Pogo before you load
-a pull request again, the list may stay until you press **Done** or Chrome next
-starts with Pogo on. Pogo's use of information follows the Chrome Web Store User
-Data Policy, including the Limited Use requirements.
+questions you draft or add to a list there, with their files, line numbers and
+links but never the code, until you press **Done** or Chrome starts again.
+Turning Pogo off at `chrome://extensions` ends the list too. If Chrome updates
+Pogo before you load a pull request again, the list may stay until you press
+**Done** or Chrome next starts with Pogo on. Pogo's use of information follows
+the Chrome Web Store User Data Policy, including the Limited Use requirements.
 
 No AI, no analytics, no tracking, no account.

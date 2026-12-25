@@ -74,11 +74,11 @@ export default defineBackground(() => {
         return readAnswer(request.page, await readQuestions(request.page));
       case "change":
         return changeQuestions(request.page, request.change);
-      case "draft":
-        await sendToThread(request.page, request.message);
-        return true;
       case "draftList":
         return draftQuestions(request.page);
+      case "openThread":
+        await sendToThread(request.page, "");
+        return true;
       default:
         return readQuestions(request.page);
     }

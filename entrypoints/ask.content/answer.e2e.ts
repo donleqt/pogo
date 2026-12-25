@@ -21,10 +21,8 @@ const start = async ({ isConnected = true, tokenLife = 3600 } = {}) => {
   await tab.getByText("added", { exact: true }).click({ clickCount: 3 });
   await askButton.click();
   await field.fill("Why add?");
-  await tab.keyboard.press("Alt+Enter");
   const message =
-    (await getDraft(() => bar.getByRole("button", { name: DRAFT }).click())) ??
-    "";
+    (await getDraft(() => tab.keyboard.press("ControlOrMeta+Enter"))) ?? "";
   return {
     ...extension,
     answer: tab.getByRole("region", { name: "Answer" }),

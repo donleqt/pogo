@@ -1,7 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { browser } from "wxt/browser";
 import type { ContentScriptContext } from "wxt/utils/content-script-context";
-import type { WorkerRequest } from "@/lib/ask";
 import type { PullRequest, Selection } from "@/lib/page-context";
 import {
   clearPickedLines,
@@ -10,20 +8,17 @@ import {
   findPosition,
   readLines,
 } from "@/lib/page-context";
-import { buildQuestion } from "@/lib/question-list";
-import { MAX_MESSAGE_LENGTH } from "@/lib/thread-bridge";
 import type { Lookup, useQuestions } from "./use-questions";
-import { waitForCommits } from "./use-questions";
 import { useSelection } from "./use-selection";
 
-/** Follows a new question from the selected lines to its draft, or to the list. */
+/** Follows a new question from the selected lines to the list. */
 export const useNewQuestion = ({
   ctx,
   isEditing,
   onSelect,
   onUpdate,
   page,
-  questions: { change, list, put },
+  questions: { put },
 }: {
   ctx: ContentScriptContext;
   /** Whether the box of a listed question is open instead. */
@@ -33,9 +28,7 @@ export const useNewQuestion = ({
   page: PullRequest;
   questions: ReturnType<typeof useQuestions>;
 }) => {
-  const [step, setStep] = useState<"button" | "failed" | "opened" | "question">(
-    "button"
-  );
+  const [step, setStep] = useState<"button" | "failed" | "question">("button");
   const [text, setText] = useState("");
   const lookup = useRef<Lookup | undefined>(undefined);
   const isOpen = step !== "button";
@@ -82,19 +75,7 @@ export const useNewQuestion = ({
 
   /** Whether the box still asks about these lines. */
   const isAsking = useEffectEvent(
-    (about: Selection) =>
-      ctx.isValid &&
-      (step === "question" || step === "failed") &&
-      about === selection
-  );
-
-  /** Shows whether the draft opened, unless the user moved on to another question meanwhile. */
-  const finish = useEffectEvent(
-    (about: Selection, sent: string, isOpened: boolean) => {
-      if (isAsking(about) && sent === text) {
-        setStep(isOpened ? "opened" : "failed");
-      }
-    }
+    (about: Selection) => ctx.isValid && isOpen && about === selection
   );
 
   /** Closes the box of a question that is on the list now, unless it has another one by now. */
@@ -109,9 +90,17 @@ export const useNewQuestion = ({
 
   return {
     ...button,
-    /** Puts the question on the list. Resolves to false when that does not work. */
-    add: async (about: Selection, id: string) => {
-      const taken = lookup.current;
+    /** Puts the question on the list. Resolves to false when that does not work, and leaves the box at `otherwise`. */
+    add: async (
+      about: Selection,
+      id: string,
+      otherwise: "failed" | "question"
+    ) => {
+      const taken =
+        findPlace(about, lookup.current?.shown) === "changed"
+          ? // GitHub drew newer code while the box was open. The commit from before does not have it.
+            { found: Promise.resolve(null), shown: readLines(about.link) }
+          : lookup.current;
       // The user can open the box for other lines before the question is on the list.
       lookup.current = undefined;
       if (
@@ -126,36 +115,11 @@ export const useNewQuestion = ({
       }
       if (isAsking(about)) {
         lookup.current ??= taken;
+        setStep(otherwise);
       }
       return false;
     },
     close,
-    /** Drafts only this question. */
-    draft: async (about: Selection) => {
-      const found = await waitForCommits(
-        lookup.current?.found ?? Promise.resolve(null)
-      );
-      // Closed, or Pogo turned off, while it waited.
-      if (!isAsking(about)) {
-        return;
-      }
-      const message = buildQuestion(found ?? [about], text);
-      const isOpened = await browser.runtime
-        .sendMessage({
-          message:
-            findPlace(about, found) === "here" &&
-            message.length <= MAX_MESSAGE_LENGTH
-              ? message
-              : buildQuestion([about], text),
-          page,
-          type: "draft",
-        } satisfies WorkerRequest)
-        .catch(() => null);
-      if (isOpened && list.isDrafted) {
-        await change({ type: "clear" });
-      }
-      finish(about, text, Boolean(isOpened));
-    },
     selection,
     setStep,
     setText,

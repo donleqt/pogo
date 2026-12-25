@@ -23,11 +23,6 @@ import { BAR, usePlacement } from "./use-placement";
 import { useQuestions } from "./use-questions";
 import { useShortcut } from "./use-shortcut";
 
-const STATUS = {
-  failed: "T3 Code did not open",
-  opened: "Opened in T3 Code",
-};
-
 interface Props {
   /** Makes an element for a card or the bar. */
   createHost: () => HTMLElement;
@@ -115,7 +110,6 @@ const PullRequestQuestions = ({
     if (!((selection || editing) && readDiffPage(location.href))) {
       return false;
     }
-    // The shortcut does not unlock a question that is already drafted.
     if (step === "button" && !editing) {
       if (!host.isConnected) {
         // A new box needs its lines on the page, to find their commit. Without a spot, they never were.
@@ -165,9 +159,8 @@ const PullRequestQuestions = ({
 
   const openThread = () =>
     browser.runtime.sendMessage({
-      message: "",
       page,
-      type: "draft",
+      type: "openThread",
     } satisfies WorkerRequest);
 
   const draftList = () => {
@@ -219,11 +212,11 @@ const PullRequestQuestions = ({
     }
     const waiting = getWaiting(list);
     const full = isFull(waiting, selection);
-    const add = () => {
+    const add = (otherwise: "failed" | "question") => {
       const id = crypto.randomUUID();
       // Set before the wait, so it is forgotten when the user goes on meanwhile.
       focusNext.current = id;
-      return asking.add(selection, id);
+      return asking.add(selection, id, otherwise);
     };
     return (
       <AskBox
@@ -232,11 +225,10 @@ const PullRequestQuestions = ({
             ? "Try again"
             : nameDraft(waiting.length + (full ? 0 : 1))
         }
-        isDrafted={step === "opened"}
         isFull={full}
         lines={selection.lines}
         maxLength={getRoom(waiting, selection)}
-        onAdd={() => once(add)}
+        onAdd={() => once(() => add("question"))}
         onChange={(text) => {
           asking.setText(text);
           asking.setStep("question");
@@ -253,17 +245,13 @@ const PullRequestQuestions = ({
         }}
         onDraft={() =>
           once(async () => {
-            if (waiting.length === 0) {
-              await asking.draft(selection);
-            } else if (full || (await add())) {
+            if (full || (await add("failed"))) {
               draftList();
             }
           })
         }
-        onEdit={() => asking.setStep("question")}
-        onOpenThread={openThread}
         question={asking.text}
-        status={step === "question" ? undefined : STATUS[step]}
+        status={step === "failed" ? "T3 Code did not open" : undefined}
       />
     );
   };
