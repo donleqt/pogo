@@ -165,6 +165,10 @@ export const useQuestions = (ctx: ContentScriptContext, page: PullRequest) => {
       if (lookup) {
         known.current.set(question.id, lookup.shown);
       }
+      if (type === "add" && list.isDrafted) {
+        // This starts a new list, without what was typed for the old one.
+        note.setNote(null);
+      }
       const added = change({ question, type });
       if (lookup) {
         lookups.current.set(

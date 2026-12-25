@@ -774,3 +774,22 @@ test("forgets with Done also the text that never fit", async () => {
   await expect(composer).toHaveCount(0);
   await context.close();
 });
+
+test("starts a new list without the text that never fit", async () => {
+  const { bar, composer, context, getDraft, other, tab, type } =
+    await fillTwice();
+  await getDraft(() =>
+    other
+      .locator("pogo-questions")
+      .getByRole("button", { name: "Draft 2 in T3 Code" })
+      .click()
+  );
+  await tab.bringToFront();
+  await type("other new", "Next?");
+  await tab.keyboard.press("Enter");
+  await expect(bar.getByRole("listitem")).toHaveCount(1);
+  await expect(composer).toBeFocused();
+  await expect(composer).toHaveValue("");
+  expect(await getDraft(() => tab.keyboard.press("Enter"))).not.toContain("zz");
+  await context.close();
+});
