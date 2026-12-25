@@ -1,8 +1,8 @@
-import { cn } from "cn";
 import { SettingsIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { browser } from "wxt/browser";
 import icon from "@/assets/icon.svg";
+import { AgentStatus } from "@/components/agent-status";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -19,16 +19,9 @@ import type { OwnRequest } from "@/lib/ask";
 import type { PullRequest } from "@/lib/page-context";
 import { REVIEW_REQUESTS } from "@/lib/page-context";
 import { refreshReviewCount } from "@/lib/review-count";
-import type { AgentStatus } from "@/lib/t3-code";
+import type { Agent } from "@/lib/t3-code";
 import { sendToThread } from "@/lib/thread-bridge";
 import { useAccess } from "@/lib/use-access";
-
-const AGENT = {
-  done: { dot: "bg-success", text: "Finished" },
-  needsYou: { dot: "bg-warning", text: "Needs you" },
-  stopped: { dot: "bg-muted-foreground", text: "Stopped" },
-  working: { dot: "bg-info", text: "Working" },
-};
 
 export const App = ({
   actions,
@@ -48,9 +41,7 @@ export const App = ({
     refreshReviewCount().then(setReviewCount);
   }, []);
   /** What the agent does in the thread of this pull request. Null without one, or when Pogo is not connected. */
-  const [status, setStatus] = useState<Exclude<AgentStatus, "unsent"> | null>(
-    null
-  );
+  const [status, setStatus] = useState<Agent["status"] | null>(null);
   useEffect(() => {
     if (page) {
       browser.runtime
@@ -67,9 +58,8 @@ export const App = ({
           {page ? `${page.owner}/${page.repo} #${page.number}` : "Pogo"}
         </h1>
         {status ? (
-          <span className="flex items-center gap-2 text-sm" role="status">
-            <span className={cn("size-2 rounded-full", AGENT[status].dot)} />
-            {AGENT[status].text}
+          <span className="text-sm" role="status">
+            <AgentStatus status={status} />
           </span>
         ) : null}
         <Button

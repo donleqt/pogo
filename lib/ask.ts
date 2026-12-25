@@ -21,24 +21,28 @@ const SCRIPT = {
 /**
  * What the background script tells the script on the page. `open` is answered
  * with whether it opened the box, and `isThere` with true. `changed` says that a
- * list of questions did, or the connection to T3 Code.
+ * list of questions did, and `connection` that the one to T3 Code did.
  */
-export type PageRequest = "changed" | "isThere" | "open" | "stop";
+export type PageRequest =
+  "changed" | "connection" | "isThere" | "open" | "stop";
 
 /**
  * What the script on the page asks the background script. `isOn` is answered with
  * whether the switch is on, and `shortcut` with the keys that open the box, or
- * nothing when none are set. `openThread` is answered with whether it opened. The
- * rest is answered with the list of questions, or null when it did not work.
- * `answer` is answered with what became of the drafted questions.
+ * nothing when none are set. `actions` is answered with the names of the user's
+ * actions that draft a message. `openThread` is answered with whether it opened,
+ * with the message of the action it names. `agent` is answered with what the
+ * agent does, and `reply` with the last thing it said. The rest is answered with
+ * the list of questions, or null when it did not work.
  */
 export type WorkerRequest =
   | "isOn"
   | "shortcut"
   | { change: QuestionChange; page: PullRequest; type: "change" }
+  | { action?: string | undefined; page: PullRequest; type: "openThread" }
   | {
       page: PullRequest;
-      type: "answer" | "draftList" | "openThread" | "read";
+      type: "actions" | "agent" | "draftList" | "read" | "reply";
     };
 
 /**
@@ -77,10 +81,10 @@ const storedState = storage.defineItem<"current" | "updated">(
   "session:questions"
 );
 
-export const tellAll = async () => {
+export const tellAll = async (request: "changed" | "connection") => {
   for (const { id } of await browser.tabs.query({ url: GITHUB })) {
     if (id !== undefined) {
-      tell(id, "changed");
+      tell(id, request);
     }
   }
 };
@@ -114,7 +118,7 @@ const updateQuestions = (
           ? { ...others, [page.url.toLowerCase()]: next }
           : others
       );
-      await tellAll();
+      await tellAll("changed");
     }
     return next;
   });
@@ -132,7 +136,7 @@ export const forgetQuestions = () =>
   navigator.locks.request("questions", async () => {
     if ((await storedState.getValue()) !== "current") {
       await forgetLists();
-      await tellAll();
+      await tellAll("changed");
     }
   });
 
@@ -150,7 +154,12 @@ export const draftQuestions = (page: PullRequest) =>
     }
     const draftedAt = Date.now();
     await sendToThread(page, buildDraft(list));
-    return { ...list, draftedAt, isDrafted: true };
+    return {
+      ...list,
+      draftedAt,
+      draftedNote: list.note ?? "",
+      isDrafted: true,
+    };
   });
 
 /** Runs the script on an open page, unless it is there. A second one would replace it, and lose what the user typed. */

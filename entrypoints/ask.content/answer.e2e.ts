@@ -32,10 +32,10 @@ const start = async ({ isConnected = true, tokenLife = 3600 } = {}) => {
       t3Code.close();
     },
     message,
-    /** Makes the page read its list again, as it does when any list changes. */
+    /** Makes the page look at once, as it does when the connection changes. */
     readAgain: () =>
       extension.worker.evaluate(
-        'chrome.tabs.query({ url: "https://github.com/*" }).then(([{ id }]) => chrome.tabs.sendMessage(id, "changed").catch(() => null))'
+        'chrome.tabs.query({ url: "https://github.com/*" }).then(([{ id }]) => chrome.tabs.sendMessage(id, "connection").catch(() => null))'
       ),
     status: bar.getByRole("status"),
     t3Code,
@@ -59,10 +59,10 @@ test("shows what the agent does, and its answer when the user asks for it", asyn
   await expect(bar.getByRole("button")).toHaveText(["", "Open thread", "Done"]);
 
   t3Code.send(`Keep it short. ${message}`);
-  await expect(status).toHaveText("Agent is working");
+  await expect(status).toHaveText("Working");
   await expect(bar.getByRole("button")).toHaveText(["Open thread", "Done"]);
   t3Code.askUser();
-  await expect(status).toHaveText("Agent needs you");
+  await expect(status).toHaveText("Needs you");
 
   // Pogo looks at once, and forgets the look it had planned.
   t3Code.finish("1. **Because** of `kept`.");
@@ -118,14 +118,14 @@ test("keeps following while a message waits, a token ends or T3 Code is closed",
   await tab.waitForTimeout(3500);
   await expect(status).toHaveText("Opened in T3 Code");
   begin();
-  await expect(status).toHaveText("Agent is working");
+  await expect(status).toHaveText("Working");
 
   t3Code.isOpen = false;
   await expect(status).toHaveText("Opened in T3 Code");
   await expect(bar.getByRole("button")).toHaveText(["", "Open thread", "Done"]);
   t3Code.isOpen = true;
   t3Code.stop();
-  await expect(status).toHaveText("Agent stopped");
+  await expect(status).toHaveText("Stopped");
   await expect(bar.getByRole("button")).toHaveText(["Open thread", "Done"]);
 
   // Sent again, the newest message counts.
@@ -148,14 +148,14 @@ for (const end of ["finish", "stop"] as const) {
     const { answer, button, close, message, status, t3Code, tab } =
       await start();
     t3Code.send(message);
-    await expect(status).toHaveText("Agent is working");
+    await expect(status).toHaveText("Working");
     const begin = t3Code.queue(message);
     // Pogo sees the message before its run starts.
     await tab.waitForTimeout(3500);
     t3Code[end]("First.");
     begin();
     await tab.waitForTimeout(3500);
-    await expect(status).toHaveText("Agent is working");
+    await expect(status).toHaveText("Working");
     t3Code.finish("Second.");
     await expect(status).toHaveText("Answered");
     await button("Show answer").click();
@@ -199,7 +199,7 @@ test("never shows an old answer for new questions", async () => {
   await other.getByRole("textbox", { name: "Ask about" }).fill("Why keep?");
   await other.keyboard.press("Enter");
   await otherBar.getByRole("button", { name: DRAFT }).click();
-  await expect(otherBar.getByRole("status")).toHaveText("Opened in T3 Code");
+  await expect(otherBar.getByText("Opened in T3 Code")).toBeVisible();
 
   await tab.bringToFront();
   // A page that Chrome kept does not load again.
@@ -264,6 +264,7 @@ test("asks T3 Code nothing without a connection or someone who looks", async () 
     tab,
     worker,
   } = await start({ isConnected: false });
+  const pill = tab.getByRole("button", { name: "Agent:" });
   /** Runs code where Pogo's script on the page runs. */
   const runBesidePogo = (code: string) =>
     worker.evaluate(`
@@ -284,7 +285,7 @@ test("asks T3 Code nothing without a connection or someone who looks", async () 
 
   // An open page follows once Pogo is connected, and stops when it is not.
   await connect();
-  await expect(status).toHaveText("Agent is working");
+  await expect(status).toHaveText("Working");
 
   // Chrome can end the background script while it looks.
   await runBesidePogo(`
@@ -295,7 +296,7 @@ test("asks T3 Code nothing without a connection or someone who looks", async () 
     };
   `);
   await expect(status).toHaveText("Opened in T3 Code");
-  await expect(status).toHaveText("Agent is working");
+  await expect(status).toHaveText("Working");
 
   // A script on the page cannot end or change the connection.
   await runBesidePogo(
@@ -308,19 +309,23 @@ test("asks T3 Code nothing without a connection or someone who looks", async () 
   expect(t3Code.requests).toHaveLength(seen);
   t3Code.askUser();
   await setHidden(false);
-  await expect(status).toHaveText("Agent needs you");
+  await expect(status).toHaveText("Needs you");
 
-  // GitHub opens its other pages without a page load. The bar is only beside the code.
+  // GitHub opens its other pages without a page load.
   await tab.evaluate(() =>
-    history.pushState(null, "", "/octo-org/hello-world/pull/123")
+    history.pushState(null, "", "/octo-org/hello-world/pull/124")
   );
   await expect(bar).toBeHidden();
+  await expect(pill).toHaveCount(0);
+  await tab.evaluate(() =>
+    history.pushState(null, "", "/octo-org/hello-world/issues")
+  );
   await tab.waitForTimeout(500);
   const before = t3Code.requests.length;
   await tab.waitForTimeout(3500);
   expect(t3Code.requests).toHaveLength(before);
-  await tab.evaluate(() => history.back());
-  await expect(status).toHaveText("Agent needs you");
+  await tab.evaluate(() => history.go(-2));
+  await expect(status).toHaveText("Needs you");
 
   const settings = await context.newPage();
   await settings.goto(settingsUrl);

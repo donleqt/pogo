@@ -16,6 +16,8 @@ export interface Question {
 export interface QuestionList {
   /** When they were drafted, in milliseconds since 1970. An answer from before that is to something else. */
   draftedAt?: number | undefined;
+  /** The note that is in the draft. The user can type on while it opens. */
+  draftedNote?: string | undefined;
   /** Whether they are all in one draft, and wait for nothing more. */
   isDrafted: boolean;
   /** What the user adds for all of them. It ends the message. */
@@ -27,7 +29,8 @@ export interface QuestionList {
 type Draft = Pick<QuestionList, "note" | "questions">;
 
 export type QuestionChange =
-  | { type: "clear" | "editAgain" }
+  | { draftedAt: number | undefined; type: "clear" }
+  | { type: "editAgain" }
   | { exact: Selection[]; id: string; type: "prove" }
   | { question: Question; type: "add" | "edit" }
   | { id: string; type: "remove" }
@@ -81,9 +84,26 @@ export const buildDraft = (draft: Draft) =>
     .find(({ length }) => length <= MAX_MESSAGE_LENGTH) ??
   buildMessage(draft, 0);
 
-/** What is still to be drafted. */
-export const getWaiting = (list: QuestionList) =>
-  list.isDrafted ? NO_QUESTIONS : list;
+/** What the user typed for all questions that is not in the draft. Nothing when Pogo did not keep what is in it. */
+export const getLeftover = ({
+  draftedNote,
+  isDrafted,
+  note = "",
+}: QuestionList) => {
+  if (!isDrafted || draftedNote === undefined) {
+    return "";
+  }
+  if (note.startsWith(draftedNote)) {
+    return note.slice(draftedNote.length).trim();
+  }
+  return draftedNote.includes(note.trim()) ? "" : note.trim();
+};
+
+/** What is still to be drafted. After a draft, that is only what it left out. */
+export const getWaiting = (list: QuestionList): QuestionList =>
+  list.isDrafted
+    ? { ...NO_QUESTIONS, note: getLeftover(list) || undefined }
+    : list;
 
 /** Counts the characters left for a question about these lines in one draft with the rest. */
 export const getRoom = ({ note, questions }: Draft, about: Selection) =>
@@ -163,12 +183,14 @@ export const changeList = (
             : question
         ),
       };
-    case "remove": {
-      const questions = list.questions.filter(({ id }) => id !== change.id);
-      return list.isDrafted && questions.length === 0
-        ? NO_QUESTIONS
-        : { ...list, questions };
-    }
+    case "remove":
+      // Another tab may have drafted it meanwhile.
+      return list.isDrafted
+        ? list
+        : {
+            ...list,
+            questions: list.questions.filter(({ id }) => id !== change.id),
+          };
     case "note":
       // Another tab may have added a question meanwhile.
       return change.note.trim().length > getNoteRoom(list.questions)
@@ -177,7 +199,9 @@ export const changeList = (
     case "editAgain":
       return { ...list, isDrafted: false };
     default:
-      // Another tab may have started a new list meanwhile.
-      return list.isDrafted ? NO_QUESTIONS : list;
+      // Another tab may have started a new list meanwhile, or drafted one.
+      return list.isDrafted && list.draftedAt === change.draftedAt
+        ? getWaiting(list)
+        : list;
   }
 };

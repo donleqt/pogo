@@ -1,6 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import type { Place, Placed, Selection } from "@/lib/page-context";
 import {
+  findChats,
   findSelectedCode,
   isDark,
   markAsked,
@@ -17,6 +24,30 @@ export const MARK = "pogo-lines";
 /** The bar, where a question's card is named by its id. */
 export const BAR = "bar";
 
+/** The space between Pogo and GitHub's chat, in pixels. */
+const GAP = 8;
+
+/** What Pogo needs beside the chat, in pixels. */
+const MIN_ROOM = 320;
+
+/** Finds where Pogo goes next to GitHub's chat, from the right and the bottom. Null when there is no room for both. */
+const findCorner = () => {
+  const chat = findChats().find(({ isShown }) => isShown);
+  if (!chat) {
+    return {};
+  }
+  const { clientHeight, clientWidth } = document.documentElement;
+  const { bottom, left, top } = chat.element.getBoundingClientRect();
+  if (left - 2 * GAP >= MIN_ROOM) {
+    return {
+      // Beside the code, the chat goes down to the edge.
+      bottom: Math.max(clientHeight - bottom, 0) || undefined,
+      right: clientWidth - left + GAP,
+    };
+  }
+  return chat.isSmall ? { bottom: clientHeight - top + GAP } : null;
+};
+
 /** Puts the box over the page. */
 const placeOver = (host: HTMLElement) => {
   if (host.parentElement !== document.body) {
@@ -29,12 +60,15 @@ const placeOver = (host: HTMLElement) => {
 export const usePlacement = (host: HTMLElement) => {
   const [dark, setDark] = useState(false);
   const elements = useRef(new Map<string, HTMLElement>());
+  /** The shapes of GitHub's chat, also those that are hidden now. */
+  const watched = useRef(new WeakSet<Element>());
   /** Whether the bar's field gets the focus as soon as it is on the page, unless the user goes elsewhere before that. */
   const toField = useRef<boolean>(false);
   /** Whether the box has the focus, or gets it once its lines are back on the page. */
   const typing = useRef<boolean>(false);
 
-  useEffect(() => {
+  // Before the elements Pogo draws in listen, because those stop every key.
+  useLayoutEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
     const listener = { capture: true, signal };
@@ -87,6 +121,46 @@ export const usePlacement = (host: HTMLElement) => {
       CSS.highlights.delete(MARK);
     };
   }, [host]);
+
+  /** Moves what is in the corner out of the way of GitHub's chat. */
+  const placeCorner = useEffectEvent(() => {
+    const corner = findCorner();
+    for (const element of [host, elements.current.get(BAR)]) {
+      element?.style.setProperty(
+        "--corner-right",
+        corner?.right ? `${corner.right}px` : null
+      );
+      element?.style.setProperty(
+        "--corner-bottom",
+        corner?.bottom ? `${corner.bottom}px` : null
+      );
+      element?.style.setProperty(
+        "--corner-visibility",
+        corner ? null : "hidden"
+      );
+    }
+  });
+  const [observer] = useState(() => new ResizeObserver(() => placeCorner()));
+  useEffect(() => {
+    const controller = new AbortController();
+    addEventListener("resize", () => placeCorner(), {
+      signal: controller.signal,
+    });
+    return () => {
+      controller.abort();
+      observer.disconnect();
+    };
+  }, [observer]);
+  /** Follows GitHub's chat when it opens and closes, or the user changes its size. */
+  const followChat = () => {
+    placeCorner();
+    for (const { element } of findChats()) {
+      if (!watched.current.has(element)) {
+        watched.current.add(element);
+        observer.observe(element);
+      }
+    }
+  };
 
   const focusField = (bar: HTMLElement | undefined) => {
     const field = bar?.shadowRoot?.querySelector("textarea");
@@ -143,6 +217,7 @@ export const usePlacement = (host: HTMLElement) => {
       if (bar && !bar.isConnected) {
         document.body.append(bar);
       }
+      followChat();
       if (wasTyping && host.isConnected && document.activeElement !== host) {
         host.shadowRoot
           ?.querySelector("textarea")

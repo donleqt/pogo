@@ -836,7 +836,7 @@ test("says so when another tab took the room for the text", async () => {
   await context.close();
 });
 
-test("forgets with Done also the text that never fit", async () => {
+test("gives the text that never fit back after Done", async () => {
   const { bar, button, composer, context, getDraft, other, tab } =
     await fillTwice();
   await getDraft(() =>
@@ -846,16 +846,19 @@ test("forgets with Done also the text that never fit", async () => {
       .click()
   );
   await tab.bringToFront();
+  await expect(bar).toContainText("Not in the draft: zz");
   await button("Done").click();
-  await expect(bar).toBeHidden();
+  await expect(bar.getByRole("listitem")).toHaveCount(0);
+  await expect(composer).toHaveValue("z".repeat(5000));
   await tab.reload();
-  await expect(tab.getByText("new 11")).toBeVisible();
-  await tab.waitForTimeout(300);
+  await expect(composer).toHaveValue("z".repeat(5000));
+  await composer.fill("");
+  await tab.getByText("Description").click();
   await expect(composer).toHaveCount(0);
   await context.close();
 });
 
-test("starts a new list without the text that never fit", async () => {
+test("starts a new list with the text that never fit", async () => {
   const { bar, composer, context, getDraft, other, tab, type } =
     await fillTwice();
   await getDraft(() =>
@@ -869,7 +872,9 @@ test("starts a new list without the text that never fit", async () => {
   await tab.keyboard.press("Enter");
   await expect(bar.getByRole("listitem")).toHaveCount(1);
   await expect(composer).toBeFocused();
-  await expect(composer).toHaveValue("");
-  expect(await getDraft(() => tab.keyboard.press("Enter"))).not.toContain("zz");
+  await expect(composer).toHaveValue("z".repeat(5000));
+  expect(await getDraft(() => tab.keyboard.press("Enter"))).toContain(
+    `Next?\n\n${"z".repeat(5000)}`
+  );
   await context.close();
 });

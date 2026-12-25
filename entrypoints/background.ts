@@ -21,7 +21,7 @@ import {
   disconnect,
   isConnected,
   readAgent,
-  readAnswer,
+  readReply,
 } from "../lib/t3-code";
 import { sendToThread } from "../lib/thread-bridge";
 
@@ -38,11 +38,11 @@ export default defineBackground(() => {
   const answerOwn = async (request: OwnRequest) => {
     switch (request.type) {
       case "agent":
-        return readAgent(request.page);
+        return (await readAgent(request.page))?.agent?.status ?? null;
       case "checkConnection": {
         const state = await checkConnection();
         if (state === "ended") {
-          await tellAll();
+          await tellAll("connection");
         }
         return state;
       }
@@ -50,12 +50,12 @@ export default defineBackground(() => {
         return isConnected();
       case "connect": {
         const result = await connect(request.invite);
-        await tellAll();
+        await tellAll("connection");
         return result;
       }
       default:
         await disconnect();
-        await tellAll();
+        await tellAll("connection");
         return true;
     }
   };
@@ -70,15 +70,28 @@ export default defineBackground(() => {
       )?.shortcut;
     }
     switch (request.type) {
-      case "answer":
-        return readAnswer(request.page, await readQuestions(request.page));
+      case "actions":
+        return (await getActions(request.page)).flatMap(({ label, message }) =>
+          message ? [label] : []
+        );
+      case "agent":
+        return readAgent(request.page, await readQuestions(request.page));
       case "change":
         return changeQuestions(request.page, request.change);
       case "draftList":
         return draftQuestions(request.page);
-      case "openThread":
-        await sendToThread(request.page, "");
+      case "openThread": {
+        const action = (await getActions(request.page)).find(
+          ({ label }) => label === request.action
+        );
+        await sendToThread(
+          request.page,
+          action ? buildMessage(action, request.page) : ""
+        );
         return true;
+      }
+      case "reply":
+        return readReply(request.page);
       default:
         return readQuestions(request.page);
     }

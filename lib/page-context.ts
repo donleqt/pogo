@@ -749,6 +749,21 @@ export const findExactLines = async (
   }
 };
 
+/** GitHub's own chat, which opens in the corner on most pages, and beside the code. */
+const CHAT =
+  '[role="dialog"][aria-label="Copilot chat"], #copilot-chat-docked-content';
+
+/** The same chat when it is only a bar in the corner. */
+const SMALL_CHAT = '[role="region"][aria-label="Minimized Copilot chat"]';
+
+/** Finds the shapes of GitHub's own chat. At most one of them is on the screen. */
+export const findChats = () =>
+  [...document.querySelectorAll(`${CHAT}, ${SMALL_CHAT}`)].map((element) => ({
+    element,
+    isShown: element.checkVisibility() && element.clientWidth > 0,
+    isSmall: element.matches(SMALL_CHAT),
+  }));
+
 /** Whether GitHub shows its dark theme, which the user can pick apart from the system's. */
 export const isDark = () =>
   getComputedStyle(document.documentElement).colorScheme === "dark";

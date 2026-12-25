@@ -39,7 +39,7 @@ To run a release by hand instead:
 ## Actions
 
 - **Ask agent**, on the page: drafts your question with the file, the lines and a link. Drag over code in the diff or click a line number, then click the **Ask agent** button that appears there. Type, press <kbd>Enter</kbd> to add the question, and <kbd>Enter</kbd> again to draft it. Turn it on in the popup or the settings. Your question stays under its lines until you press **Done** or ask the next one.
-- **Several questions**: ask about more lines before that second <kbd>Enter</kbd>, and add text for all of them at the bottom of the page. One message has everything.
+- **Several questions**: ask about more lines before that second <kbd>Enter</kbd>, and add text for all of them in the bottom right corner. One message has everything.
 - **Open thread**: opens the thread without a message.
 - **Babysit**: asks the thread to look after the pull request until it is ready to merge.
 - **Catch up**: asks for a summary of where the pull request stands.
@@ -54,7 +54,7 @@ Add, edit, reorder or remove actions in the settings, behind the gear in the pop
 
 **Ask agent and review count**, in the settings, is one switch for both. The count is the number of pull requests that ask you personally for a review, on the Pogo icon and in the popup. It needs you to be signed in to GitHub in the same browser. The switch is off until you turn it on.
 
-**Answers from T3 Code**, in the settings, shows on the pull request what your agent is doing with your questions, and its answer. T3 Code has to run on the same computer. The switch is off until you turn it on and connect with a code from T3 Code.
+**Answers from T3 Code**, in the settings, shows in the corner of a pull request what your agent is doing there. Click it for the last answer. T3 Code has to run on the same computer. The switch is off until you turn it on and connect with a code from T3 Code.
 
 Press <kbd>Alt</kbd>+<kbd>P</kbd> with lines selected to ask about them, once **Ask agent** is on. Otherwise it runs the first action in the popup, which is **Open thread** until you change the list. Change the shortcut at `chrome://extensions/shortcuts`.
 
@@ -69,7 +69,7 @@ If you turn on **Ask agent and review count**, Chrome's prompt says "read and
 change" for GitHub. Pogo then does three things there:
 
 - Its script loads on GitHub pages and does nothing outside pull requests. On a
-  pull request it reads which lines you select and draws its own button, box
+  pull request it reads which lines you select and draws its own buttons, box
   and list of questions. What you type there is part of the page, so GitHub
   could read it. The drafted message names the files and the lines, links to
   them and has the questions and the text you type, never the code. Pogo never
@@ -89,12 +89,18 @@ If you turn on **Answers from T3 Code** and connect:
 - The key Pogo gets can read all your threads in T3 Code on this computer. It
   cannot send or change anything, and Pogo refuses a key that can.
 - Pogo uses it to look up the threads linked to a pull request: when you open
-  Pogo there, and every few seconds while you look at a page with drafted
-  questions, until the answer is there. It reads the messages of those threads
-  to find your questions and the answer. It never opens your other threads.
+  Pogo there and, with **Ask agent** on, for as long as you have the pull
+  request in front of you. That is every 30 seconds, and every few seconds while
+  the agent works, waits for you or has your drafted questions. It never asks
+  for a tab you are not looking at.
+- It reads the messages of those threads only to show the last answer when you
+  open it, and to find your drafted questions and their answer. It never opens
+  your other threads.
 - The key stays in Pogo's own storage in your browser, where no web page can
-  read it. The answer is never saved. While you have it open it is part of the
-  page, so GitHub could read it.
+  read it. An answer is never saved.
+- What Pogo shows on the pull request is part of the page, so GitHub could read
+  it: what the agent is doing and, while you have it open, the name of the
+  thread and the last answer.
 - Pogo talks only to T3 Code on this computer, never to another one.
 
 To end it, turn the switch off or press **Disconnect**. Pogo then forgets the
@@ -106,10 +112,11 @@ Pogo sends nothing else anywhere.
 Pogo keeps your actions and settings in your browser. It also keeps the
 questions you add there and the text you type for all of them, with the files,
 line numbers and links but never the code, until you press **Done** or Chrome
-starts again. Once they are drafted, your next question replaces them. Turning
-Pogo off at `chrome://extensions` ends the list too. If Chrome updates Pogo
-before you load a pull request again, the list may stay until you press **Done**
-or Chrome next starts with Pogo on. Pogo's use of information follows the Chrome
-Web Store User Data Policy, including the Limited Use requirements.
+starts again. Once they are drafted, your next question replaces them. Text you
+typed too late for a draft stays for the next one. Turning Pogo off at
+`chrome://extensions` ends the list too. If Chrome updates Pogo before you load
+a pull request again, the list may stay until you press **Done** or Chrome next
+starts with Pogo on. Pogo's use of information follows the Chrome Web Store User
+Data Policy, including the Limited Use requirements.
 
 No AI, no analytics, no tracking, no account.
