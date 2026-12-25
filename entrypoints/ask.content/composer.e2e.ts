@@ -238,6 +238,17 @@ test("does not draft a question the user takes back while it is being saved", as
   await tab.waitForTimeout(300);
   expect(context.pages()).toHaveLength(1);
 
+  await bar.getByRole("button", { name: "Edit question" }).click();
+  await field.fill("One?");
+  const releaseEscape = await holdList(extension);
+  await tab.keyboard.press("Enter");
+  await tab.keyboard.press("Enter");
+  await tab.keyboard.press("Escape");
+  await releaseEscape();
+  await expect(bar.getByRole("listitem")).toHaveText(["line 11One?"]);
+  await tab.waitForTimeout(300);
+  expect(context.pages()).toHaveLength(1);
+
   // A correction comes too late for the list, so it waits in the box.
   await type("new 12", "Tow?");
   const releaseTypo = await holdList(extension);
@@ -335,6 +346,26 @@ test("takes the focus from the bar's buttons while the list is slow to change", 
   await releaseLast();
   await expect(composer).toBeVisible();
   await expect(composer).not.toBeFocused();
+  await context.close();
+});
+
+test("keeps the focus in an open box when a question is removed", async () => {
+  const { add, bar, button, card, context, field, tab, type } =
+    await start(CLASSIC_SPLIT);
+  await add("new 11", "One?", "line 11");
+  await add("new 12", "Two?", "line 12");
+  await type("other new", "Three");
+  await listen(tab);
+  await card("line 11").getByRole("button", { name: "Remove" }).click();
+  await expect(card("line 11")).toHaveCount(0);
+  await expect(field).toBeFocused();
+  await tab.keyboard.type("?");
+  await expect(field).toHaveValue("Three?");
+  await expect(tab.locator("body")).not.toHaveAttribute("data-heard");
+  // As without that, the page gets the focus.
+  await button("Cancel").click();
+  await expect(bar).toBeVisible();
+  await expect(bar.getByRole("textbox")).not.toBeFocused();
   await context.close();
 });
 

@@ -208,8 +208,13 @@ const PullRequestQuestions = ({
   };
 
   const remove = (id: string) => {
-    // With nothing left in the composer, the page gets the focus.
-    toField.current = list.questions.length > 1 || note.trim() !== "";
+    if (editing || step !== "button") {
+      // The composer is hidden while a box is open.
+      typing.current = true;
+    } else {
+      // With nothing left in the composer, the page gets the focus.
+      toField.current = list.questions.length > 1 || note.trim() !== "";
+    }
     place();
     change({ id, type: "remove" });
   };
@@ -229,7 +234,10 @@ const PullRequestQuestions = ({
       )}
       onAdd={(byKey) => finish(question.id, closeEdit, { byKey })}
       onChange={(text) => setEditing({ ...question, text })}
-      onClose={() => finish(question.id, closeEdit, {})}
+      onClose={() => {
+        cancelDraft();
+        finish(question.id, closeEdit, {});
+      }}
       onDone={() => {
         cancelDraft();
         toField.current = true;
