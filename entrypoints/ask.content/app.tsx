@@ -201,6 +201,7 @@ const PullRequestQuestions = ({
   const remove = (id: string) => {
     // With nothing left in the composer, the page gets the focus.
     toField.current = list.questions.length > 1 || note.trim() !== "";
+    place();
     change({ id, type: "remove" });
   };
 

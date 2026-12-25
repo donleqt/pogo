@@ -244,6 +244,43 @@ test("leaves the focus where the user went while the question is being saved", a
   await context.close();
 });
 
+test("takes the focus from the bar's buttons while the list is slow to change", async () => {
+  const extension = await start(CLASSIC_SPLIT);
+  const { add, bar, button, composer, context, getDraft, tab } = extension;
+  await add("new 11", "One?", "line 11");
+  await add("new 12", "Two?", "line 12");
+  await listen(tab);
+  const release = await holdList(extension);
+  await tab.keyboard.press("Backspace");
+  await tab.keyboard.press("Delete");
+  await tab.keyboard.type("jk");
+  await expect(composer).toHaveValue("jk");
+  await expect(tab.locator("body")).not.toHaveAttribute("data-heard");
+  await release();
+  await expect(bar.getByRole("listitem")).toHaveText(["line 11One?"]);
+  await expect(composer).toBeFocused();
+
+  // The composer is not there yet.
+  await getDraft(() => tab.keyboard.press("Enter"));
+  await tab.bringToFront();
+  const releaseEdit = await holdList(extension);
+  await button("Edit questions").press("Enter");
+  await tab.keyboard.press("j");
+  await releaseEdit();
+  await expect(composer).toBeFocused();
+
+  // After Escape the user is back on the page.
+  await getDraft(() => tab.keyboard.press("Enter"));
+  await tab.bringToFront();
+  const releaseLast = await holdList(extension);
+  await button("Edit questions").press("Enter");
+  await tab.keyboard.press("Escape");
+  await releaseLast();
+  await expect(composer).toBeVisible();
+  await expect(composer).not.toBeFocused();
+  await context.close();
+});
+
 test("does not draft while Enter is held", async () => {
   const extension = await start(CLASSIC_SPLIT);
   const { composer, context, tab, type } = extension;

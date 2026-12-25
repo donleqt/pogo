@@ -48,12 +48,20 @@ export const usePlacement = (host: HTMLElement) => {
     );
     addEventListener(
       "keydown",
-      ({ key, target }) => {
+      (event) => {
+        const { key, target } = event;
         // Keys go to the body while GitHub redraws the lines. Anywhere else, the user went on without the box.
         typing.current &&=
           target === host || (target === document.body && key !== "Tab");
-        // The box takes keys until its question is saved.
-        toField.current &&= target === host;
+        // Pogo takes keys until the list is saved.
+        toField.current &&= isPogo(event) && key !== "Escape";
+      },
+      listener
+    );
+    addEventListener(
+      "focusin",
+      (event) => {
+        toField.current &&= isPogo(event);
       },
       listener
     );
@@ -68,10 +76,7 @@ export const usePlacement = (host: HTMLElement) => {
       "focusout",
       ({ relatedTarget }) => {
         // Nothing takes the focus when GitHub redraws the lines, so the box gets it back.
-        if (relatedTarget) {
-          typing.current = false;
-          toField.current = false;
-        }
+        typing.current &&= !relatedTarget;
       },
       { signal }
     );
