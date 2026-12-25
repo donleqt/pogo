@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/donleqt/pogo/compare/v0.4.0...v0.4.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* keep Ask agent when a sleeping tab wakes up ([#26](https://github.com/donleqt/pogo/issues/26)) ([73712e3](https://github.com/donleqt/pogo/commit/73712e32cf28c25ee8430f3334138f93f340bd06))
+
 ## [0.4.0](https://github.com/donleqt/pogo/compare/v0.3.0...v0.4.0) (2026-12-25)
 
 
