@@ -42,7 +42,7 @@ export const usePlacement = (host: HTMLElement) => {
       "pointerdown",
       (event) => {
         typing.current &&= isPogo(event);
-        toField.current = false;
+        toField.current &&= isPogo(event);
       },
       listener
     );

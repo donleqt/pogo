@@ -372,6 +372,25 @@ test("drafts what is typed while the draft starts", async () => {
   await context.close();
 });
 
+test("takes the focus after a click in the box while the question is being saved", async () => {
+  const extension = await start(CLASSIC_SPLIT);
+  const { bar, button, composer, context, field, tab, type } = extension;
+  await type("new 11", "One?");
+  const release = await holdList(extension);
+  await button("Add").dblclick();
+  await release();
+  await expect(composer).toBeFocused();
+
+  await type("new 12", "Two?");
+  const releaseSecond = await holdList(extension);
+  await tab.keyboard.press("Enter");
+  await field.click();
+  await releaseSecond();
+  await expect(bar.getByRole("listitem")).toHaveCount(2);
+  await expect(composer).toBeFocused();
+  await context.close();
+});
+
 test("leaves the focus where the user went while the question is being saved", async () => {
   const extension = await start(`<button>Review</button>${CLASSIC_SPLIT}`);
   const { bar, button, context, tab, type } = extension;
