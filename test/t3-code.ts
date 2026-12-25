@@ -68,43 +68,55 @@ export const startT3Code = async () => {
     Boolean(headers.dpop) &&
     tokens.has(headers.authorization?.replace("DPoP ", "") ?? "");
 
-  const answers: Record<
+  const answers = new Map<
     string,
     (request: IncomingMessage) => Promise<[number, object]> | [number, object]
-  > = {
-    "GET /.well-known/t3/environment": () => [
-      200,
-      {
-        environmentId: "0a1b2c3d-0000-4000-8000-000000000000",
-        orchestrationProtocolVersion: t3Code.protocol,
-        serverVersion: "0.1.17",
-      },
-    ],
-    [`GET /api/orchestration/threads/${THREAD}/transcript`]: (request) =>
-      isAllowed(request)
-        ? [200, { items, threadId: THREAD, updatedAt: row.updatedAt }]
-        : [401, {}],
-    "POST /api/auth/websocket-ticket/rpc": (request) =>
-      isAllowed(request) ? [200, { ticket: "one-time" }] : [401, {}],
-    "POST /oauth/token": async (request) => {
-      const subject =
-        new URLSearchParams(await text(request)).get("subject_token") ?? "";
-      if (!(t3Code.codes.delete(subject) || tokens.delete(subject))) {
-        return [401, { code: "auth_invalid", reason: "invalid_credential" }];
-      }
-      const token = `secret-${randomUUID()}`;
-      tokens.add(token);
-      return [
+  >([
+    [
+      "GET /.well-known/t3/environment",
+      () => [
         200,
         {
-          access_token: token,
-          expires_in: t3Code.tokenLife,
-          scope: t3Code.scope,
-          token_type: "DPoP",
+          environmentId: "0a1b2c3d-0000-4000-8000-000000000000",
+          orchestrationProtocolVersion: t3Code.protocol,
+          serverVersion: "0.1.17",
         },
-      ];
-    },
-  };
+      ],
+    ],
+    [
+      `GET /api/orchestration/threads/${THREAD}/transcript`,
+      (request) =>
+        isAllowed(request)
+          ? [200, { items, threadId: THREAD, updatedAt: row.updatedAt }]
+          : [401, {}],
+    ],
+    [
+      "POST /api/auth/websocket-ticket/rpc",
+      (request) =>
+        isAllowed(request) ? [200, { ticket: "one-time" }] : [401, {}],
+    ],
+    [
+      "POST /oauth/token",
+      async (request) => {
+        const subject =
+          new URLSearchParams(await text(request)).get("subject_token") ?? "";
+        if (!(t3Code.codes.delete(subject) || tokens.delete(subject))) {
+          return [401, { code: "auth_invalid", reason: "invalid_credential" }];
+        }
+        const token = `secret-${randomUUID()}`;
+        tokens.add(token);
+        return [
+          200,
+          {
+            access_token: token,
+            expires_in: t3Code.tokenLife,
+            scope: t3Code.scope,
+            token_type: "DPoP",
+          },
+        ];
+      },
+    ],
+  ]);
   const queries = new Map<string, (payload: never) => object>([
     ["orchestration.getThreadFamily", () => ({ threads: [row] })],
     ["orchestration.getThreadProjection", () => ({ runs })],
@@ -135,7 +147,8 @@ export const startT3Code = async () => {
     }
     const name = `${request.method} ${request.url}`;
     t3Code.requests.push(name);
-    const [status, body] = (await answers[name]?.(request)) ?? [404, {}];
+    const answer = answers.get(name);
+    const [status, body] = answer ? await answer(request) : [404, {}];
     response.setHeader("content-type", "application/json");
     response.writeHead(status).end(JSON.stringify(body));
   });
