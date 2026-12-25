@@ -58,7 +58,7 @@ test("asks about dragged lines and keeps the draft until it is done", async () =
     }
   });
   await tab.keyboard.type("Why {url}?");
-  await tab.keyboard.press("Enter");
+  await tab.keyboard.press("Shift+Enter");
   await tab.keyboard.type("s/t");
   await expect(tab.locator("body")).not.toHaveAttribute("data-heard");
   await tab.keyboard.press("Escape");

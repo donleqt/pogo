@@ -91,7 +91,7 @@ test.each([
   expect(
     findQuestions(
       [
-        ask(1, buildDraft(questions)),
+        ask(1, buildDraft({ questions })),
         say(1, "Let me look."),
         say(1, "Because."),
         ask(2, "Thanks!"),
@@ -120,9 +120,9 @@ test("follows the newest message when a question is drafted again", () => {
   expect(
     findQuestions(
       [
-        ask(1, buildDraft(questions)),
+        ask(1, buildDraft({ questions })),
         say(1, "Old answer."),
-        ask(2, buildDraft(questions)),
+        ask(2, buildDraft({ questions })),
       ],
       buildList(...questions)
     )
@@ -131,7 +131,7 @@ test("follows the newest message when a question is drafted again", () => {
 
 test("ignores messages that do not have the drafted questions", () => {
   const questions = [buildQuestion("one", 1, false)];
-  const draft = buildDraft(questions);
+  const draft = buildDraft({ questions });
   expect(
     findQuestions(
       [

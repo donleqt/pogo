@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { removePlaced } from "@/lib/page-context";
+import { useKeys } from "./use-keys";
 
 /** The elements Pogo draws in are the only ones on the page with such a name. */
 const NAME = "pogo-";
@@ -36,25 +37,8 @@ export const Host = ({
     };
   }, [elements, host, name]);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    for (const type of ["keydown", "keypress", "keyup"] as const) {
-      // GitHub's shortcuts would take these keys for its own, and it listens before they get here.
-      addEventListener(
-        type,
-        (event) => {
-          if (event.composedPath().includes(host)) {
-            event.stopImmediatePropagation();
-          }
-        },
-        { capture: true, signal: controller.signal }
-      );
-    }
-    return () => {
-      controller.abort();
-      removePlaced(host);
-    };
-  }, [host]);
+  useKeys(() => host);
+  useEffect(() => () => removePlaced(host), [host]);
 
   return host.shadowRoot
     ? createPortal(

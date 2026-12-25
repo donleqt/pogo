@@ -18,14 +18,20 @@ export interface QuestionList {
   draftedAt?: number | undefined;
   /** Whether they are all in one draft, and wait for nothing more. */
   isDrafted: boolean;
+  /** What the user adds for all of them. It ends the message. */
+  note?: string | undefined;
   questions: Question[];
 }
+
+/** What goes in one message. */
+type Draft = Pick<QuestionList, "note" | "questions">;
 
 export type QuestionChange =
   | { type: "clear" | "editAgain" }
   | { exact: Selection[]; id: string; type: "prove" }
   | { question: Question; type: "add" | "edit" }
-  | { id: string; type: "remove" };
+  | { id: string; type: "remove" }
+  | { note: string; type: "note" };
 
 export const NO_QUESTIONS: QuestionList = { isDrafted: false, questions: [] };
 
@@ -41,9 +47,14 @@ const nameLines = (about: Selection[]) =>
 export const buildQuestion = (about: Selection[], question: string) =>
   `About ${nameLines(about)}\n\n${question.trim()}`;
 
-/** Puts questions in one message. The first `exactCount` link to their commit, when it is known. */
+/** Puts questions in one message, and the note under them. The first `exactCount` link to their commit, when it is known. */
 const buildMessage = (
-  questions: Pick<Question, "about" | "exact" | "text">[],
+  {
+    note = "",
+    questions,
+  }: Pick<Draft, "note"> & {
+    questions: Pick<Question, "about" | "exact" | "text">[];
+  },
   exactCount: number
 ) => {
   const parts = questions.map(({ about, exact, text }, index) => ({
@@ -51,38 +62,49 @@ const buildMessage = (
     text,
   }));
   const [only] = parts;
-  return only && parts.length === 1
-    ? buildQuestion(only.lines, only.text)
-    : `${parts.length} questions about this pull request.\n\n${parts
-        .map(
-          ({ lines, text }, index) =>
-            `${index + 1}. ${nameLines(lines)}\n${text.trim()}`
-        )
-        .join("\n\n")}`;
+  return `${
+    only && parts.length === 1
+      ? buildQuestion(only.lines, only.text)
+      : `${parts.length} questions about this pull request.\n\n${parts
+          .map(
+            ({ lines, text }, index) =>
+              `${index + 1}. ${nameLines(lines)}\n${text.trim()}`
+          )
+          .join("\n\n")}`
+  }${note.trim() && `\n\n${note.trim()}`}`;
 };
 
 /** Drafts questions in one message. When it gets too long, the last ones link to the pull request instead. */
-export const buildDraft = (questions: Question[]) =>
-  [questions.length, ...[...questions.keys()].reverse()]
-    .map((exactCount) => buildMessage(questions, exactCount))
+export const buildDraft = (draft: Draft) =>
+  [draft.questions.length, ...[...draft.questions.keys()].reverse()]
+    .map((exactCount) => buildMessage(draft, exactCount))
     .find(({ length }) => length <= MAX_MESSAGE_LENGTH) ??
-  buildMessage(questions, 0);
+  buildMessage(draft, 0);
 
-/** The questions still to be drafted. */
-export const getWaiting = ({ isDrafted, questions }: QuestionList) =>
-  isDrafted ? [] : questions;
+/** What is still to be drafted. */
+export const getWaiting = (list: QuestionList) =>
+  list.isDrafted ? NO_QUESTIONS : list;
 
-/** Counts the characters left for a question about these lines in one draft with the others. */
-export const getRoom = (others: Question[], about: Selection) =>
+/** Counts the characters left for a question about these lines in one draft with the rest. */
+export const getRoom = ({ note, questions }: Draft, about: Selection) =>
   Math.max(
     MAX_MESSAGE_LENGTH -
-      buildMessage([...others, { about, text: "" }], 0).length,
+      buildMessage({ note, questions: [...questions, { about, text: "" }] }, 0)
+        .length,
     0
   );
 
-/** Whether the list has hardly room for one more question. */
-export const isFull = (waiting: Question[], about: Selection) =>
-  waiting.length > 0 && getRoom(waiting, about) < MIN_ROOM;
+/** Counts the characters a note can have in one draft with these questions. */
+export const getNoteRoom = (questions: Question[]) =>
+  Math.max(
+    MAX_MESSAGE_LENGTH - buildMessage({ note: "-", questions }, 0).length + 1,
+    0
+  );
+
+/** Whether what waits leaves hardly any room for one more question. */
+export const isFull = (waiting: Draft, about: Selection) =>
+  Boolean(waiting.questions.length || waiting.note) &&
+  getRoom(waiting, about) < MIN_ROOM;
 
 /** Sorts by file, then by place in it. GitHub shows files by their path. */
 const compareQuestions = (a: Question, b: Question) => {
@@ -102,7 +124,7 @@ const putQuestion = (
   if (type === "edit" && !old) {
     return list;
   }
-  const kept = old ? list.questions : getWaiting(list);
+  const { note, questions } = old ? list : getWaiting(list);
   const next = {
     ...question,
     // The commit may be found while the question is being changed.
@@ -111,15 +133,16 @@ const putQuestion = (
   };
   return next.text.length >
     getRoom(
-      kept.filter(({ id }) => id !== next.id),
+      { note, questions: questions.filter(({ id }) => id !== next.id) },
       next.about
     )
     ? list
     : {
         isDrafted: false,
+        note,
         questions: old
-          ? kept.map((other) => (other === old ? next : other))
-          : [...kept, next].sort(compareQuestions),
+          ? questions.map((other) => (other === old ? next : other))
+          : [...questions, next].sort(compareQuestions),
       };
 };
 
@@ -140,11 +163,17 @@ export const changeList = (
             : question
         ),
       };
-    case "remove":
-      return {
-        ...list,
-        questions: list.questions.filter(({ id }) => id !== change.id),
-      };
+    case "remove": {
+      const questions = list.questions.filter(({ id }) => id !== change.id);
+      return list.isDrafted && questions.length === 0
+        ? NO_QUESTIONS
+        : { ...list, questions };
+    }
+    case "note":
+      // Another tab may have added a question meanwhile.
+      return change.note.trim().length > getNoteRoom(list.questions)
+        ? list
+        : { ...list, note: change.note };
     case "editAgain":
       return { ...list, isDrafted: false };
     default:

@@ -17,12 +17,20 @@ export const MARK = "pogo-lines";
 /** The bar, where a question's card is named by its id. */
 export const BAR = "bar";
 
+/** Puts the box over the page. */
+const placeOver = (host: HTMLElement) => {
+  if (host.parentElement !== document.body) {
+    removePlaced(host);
+    document.body.append(host);
+  }
+};
+
 /** Keeps everything with its lines while GitHub redraws them, and off the page while GitHub drops those far away. */
 export const usePlacement = (host: HTMLElement) => {
   const [dark, setDark] = useState(false);
   const elements = useRef(new Map<string, HTMLElement>());
-  /** What gets the focus as soon as it is on the page, unless the user goes on before that. */
-  const focusNext = useRef<string>(undefined);
+  /** Whether the bar's field gets the focus as soon as it is on the page, unless the user goes elsewhere before that. */
+  const toField = useRef<boolean>(false);
   /** Whether the box has the focus, or gets it once its lines are back on the page. */
   const typing = useRef<boolean>(false);
 
@@ -34,7 +42,7 @@ export const usePlacement = (host: HTMLElement) => {
       "pointerdown",
       (event) => {
         typing.current &&= isPogo(event);
-        focusNext.current = undefined;
+        toField.current = false;
       },
       listener
     );
@@ -44,7 +52,8 @@ export const usePlacement = (host: HTMLElement) => {
         // Keys go to the body while GitHub redraws the lines. Anywhere else, the user went on without the box.
         typing.current &&=
           target === host || (target === document.body && key !== "Tab");
-        focusNext.current = undefined;
+        // The box takes keys until its question is saved.
+        toField.current &&= target === host;
       },
       listener
     );
@@ -71,9 +80,17 @@ export const usePlacement = (host: HTMLElement) => {
     };
   }, [host]);
 
+  const focusField = (bar: HTMLElement | undefined) => {
+    const field = bar?.shadowRoot?.querySelector("textarea");
+    if (toField.current && field) {
+      toField.current = false;
+      field.focus({ preventScroll: true });
+      field.setSelectionRange(-1, -1);
+    }
+  };
+
   return {
     elements: elements.current,
-    focusNext,
     isDark: dark,
     place: ({
       box,
@@ -81,18 +98,21 @@ export const usePlacement = (host: HTMLElement) => {
       marked,
       places,
     }: {
-      box: Omit<Placed, "element"> | null;
+      /** `away` when the file it asks about is not on the page, so it goes over the page. */
+      box: Omit<Placed, "element"> | "away" | null;
       list: QuestionList;
       /** The lines a new question is about, while its box is open. */
       marked: Selection | null;
       places: Record<string, Place> | null;
     }) => {
       const wasTyping = typing.current;
-      if (!box) {
+      if (box === "away") {
+        placeOver(host);
+      } else if (!box) {
         removePlaced(host);
       }
       placeRows([
-        ...(box ? [{ ...box, element: host }] : []),
+        ...(box && box !== "away" ? [{ ...box, element: host }] : []),
         ...questions.flatMap(({ about, id }) => {
           const element = elements.current.get(id);
           return element
@@ -120,13 +140,7 @@ export const usePlacement = (host: HTMLElement) => {
           ?.querySelector("textarea")
           ?.focus({ preventScroll: true });
       }
-      const next = elements.current.get(String(focusNext.current));
-      if (next?.isConnected) {
-        focusNext.current = undefined;
-        next.shadowRoot
-          ?.querySelector<HTMLElement>('[tabindex="-1"]')
-          ?.focus({ preventScroll: true });
-      }
+      focusField(bar);
       setDark(isDark());
       if (!marked || marked.link === readPickedLines()?.link) {
         CSS.highlights.delete(MARK);
@@ -143,6 +157,7 @@ export const usePlacement = (host: HTMLElement) => {
         )
       );
     },
+    toField,
     typing,
   };
 };

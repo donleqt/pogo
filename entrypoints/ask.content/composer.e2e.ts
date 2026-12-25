@@ -1,0 +1,470 @@
+import type { Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { FILES, REPO } from "../../test/ask-page";
+import { CLASSIC_SPLIT } from "../../test/diff-page";
+import { holdList, readStored, selectLine, start } from "../../test/list-page";
+
+const LINE_11 = `src/first.ts, line 11: ${FILES}#diff-0aR11`;
+const LINE_12 = `src/first.ts, line 12: ${FILES}#diff-0aR12`;
+
+/** Writes on the page which keys GitHub gets. */
+const listen = (tab: Page) =>
+  tab.evaluate(() => {
+    document.addEventListener(
+      "keydown",
+      ({ key }) => {
+        document.body.dataset.heard = `${document.body.dataset.heard ?? ""}${key}`;
+      },
+      { capture: true }
+    );
+  });
+
+/** Presses a key again and again, as the system does while it is held. */
+const hold = async (tab: Page, key: string, times: number) => {
+  for (let time = 0; time < times; time += 1) {
+    // biome-ignore lint/performance/noAwaitInLoops: one press after another
+    await tab.keyboard.down(key);
+    await tab.waitForTimeout(30);
+  }
+  await tab.keyboard.up(key);
+};
+
+/** Presses Enter while an input method makes a word, and right after, when only the key code tells. */
+const composeEnter = async (tab: Page) => {
+  const client = await tab.context().newCDPSession(tab);
+  /** Without the new line, because the input method takes it. */
+  const pressEnter = async (windowsVirtualKeyCode: number) => {
+    const key = { code: "Enter", key: "Enter", windowsVirtualKeyCode };
+    await client.send("Input.dispatchKeyEvent", { ...key, type: "rawKeyDown" });
+    await client.send("Input.dispatchKeyEvent", { ...key, type: "keyUp" });
+  };
+  await client.send("Input.imeSetComposition", {
+    selectionEnd: 4,
+    selectionStart: 4,
+    text: "việt",
+  });
+  await pressEnter(13);
+  await client.send("Input.insertText", { text: "việt" });
+  await pressEnter(229);
+};
+
+test("asks with Enter, adds more in the composer and drafts with Enter", async () => {
+  const {
+    askButton,
+    bar,
+    button,
+    card,
+    composer,
+    context,
+    field,
+    getDraft,
+    tab,
+    type,
+  } = await start(
+    `<div style="height: 50vh"></div>${CLASSIC_SPLIT}<div style="height: 200vh"></div>`
+  );
+  await listen(tab);
+  await tab.evaluate(() => scrollTo(0, 100));
+
+  // Enter alone neither adds an empty question nor starts a new line in it.
+  await type("new 12", "");
+  await tab.keyboard.press("Enter");
+  await tab.keyboard.press("Alt+Enter");
+  await expect(field).toHaveValue("");
+  await tab.keyboard.type("Two?");
+  await tab.keyboard.press("Shift+Enter");
+  await tab.keyboard.type("Really?");
+  await expect(field).toHaveValue("Two?\nReally?");
+  await tab.keyboard.press("Enter");
+  await expect(field).toHaveCount(0);
+  await expect(composer).toBeFocused();
+  await expect(card("line 12")).toHaveText("Two?\nReally?");
+  expect(await tab.evaluate(() => scrollY)).toBe(100);
+
+  // The next question comes in the order of the diff.
+  await type("new 11", "One?");
+  await expect(bar).toBeHidden();
+  await tab.keyboard.press("Enter");
+  await expect(composer).toBeFocused();
+  await expect(bar.getByRole("listitem")).toHaveText([
+    "line 11One?",
+    "line 12Two?\nReally?",
+  ]);
+  await expect(bar.getByRole("status")).toHaveText("2 questions");
+
+  await tab.keyboard.type("Keep it short.");
+  await tab.keyboard.press("Shift+Enter");
+  await tab.keyboard.type("s/t");
+  await expect(composer).toHaveValue("Keep it short.\ns/t");
+  await tab.keyboard.press("Escape");
+  await expect(composer).not.toBeFocused();
+  await expect(composer).toHaveValue("Keep it short.\ns/t");
+  await expect(tab.locator("body")).not.toHaveAttribute("data-heard");
+  await tab.keyboard.press("j");
+  await expect(tab.locator("body")).toHaveAttribute("data-heard", "j");
+
+  // From the button in a box, focus goes to the end of what is there.
+  await card("line 11").getByRole("button", { name: "Edit question" }).click();
+  await field.fill("One!");
+  await tab.keyboard.press("Enter");
+  await expect(composer).toBeFocused();
+  await tab.keyboard.type("!");
+  const message = `2 questions about this pull request.\n\n1. ${LINE_11}\nOne!\n\n2. ${LINE_12}\nTwo?\nReally?\n\nKeep it short.\ns/t!`;
+  expect(await getDraft(() => tab.keyboard.press("Enter"))).toBe(message);
+
+  await tab.bringToFront();
+  await expect(bar.getByRole("status")).toHaveText("Opened in T3 Code");
+  await expect(bar).toBeFocused();
+  await button("Edit questions").click();
+  await expect(composer).toBeFocused();
+  await expect(composer).toHaveValue("Keep it short.\ns/t!");
+  expect(await getDraft(() => tab.keyboard.press("ControlOrMeta+Enter"))).toBe(
+    message
+  );
+
+  // A new list starts without the old text.
+  await tab.bringToFront();
+  await selectLine(tab, "new 13");
+  await askButton.click();
+  await field.fill("Three?");
+  await tab.keyboard.press("Enter");
+  await expect(composer).toBeFocused();
+  await expect(composer).toHaveValue("");
+  await expect(bar.getByRole("listitem")).toHaveCount(1);
+  await context.close();
+});
+
+test("drafts once on a second Enter, also while the question is being saved", async () => {
+  const extension = await start(CLASSIC_SPLIT);
+  const { bar, button, composer, context, field, tab, type } = extension;
+  const threads: string[] = [];
+  context.on("page", (page) => threads.push(page.url()));
+
+  await type("new 11", "One?");
+  const release = await holdList(extension);
+  await tab.keyboard.press("Enter");
+  await tab.waitForTimeout(120);
+  await tab.keyboard.press("Enter");
+  await tab.keyboard.press("Enter");
+  expect(threads).toHaveLength(0);
+  await release();
+  await expect(bar.getByRole("status")).toHaveText("Opened in T3 Code");
+  expect(await readStored(extension)).toContain('"text":"One?"');
+  expect((await readStored(extension)).split('"text":')).toHaveLength(2);
+  await tab.waitForTimeout(300);
+  expect(threads).toHaveLength(1);
+
+  // The same without a wait, in the composer by then.
+  await tab.bringToFront();
+  await button("Done").click();
+  await type("new 12", "Two?");
+  await tab.keyboard.press("Enter", { delay: 40 });
+  await tab.waitForTimeout(80);
+  await tab.keyboard.press("Enter");
+  await expect(bar.getByRole("status")).toHaveText("Opened in T3 Code");
+  await tab.waitForTimeout(300);
+  expect(threads).toHaveLength(2);
+
+  // Two clicks on the button are not two Enters.
+  await tab.bringToFront();
+  await type("new 13", "Three?");
+  await button("Add").dblclick();
+  await expect(composer).toBeVisible();
+
+  // What is typed meanwhile is for the composer.
+  await type("new 11", "Four?");
+  const releaseAgain = await holdList(extension);
+  await tab.keyboard.press("Enter");
+  await tab.keyboard.type(" Be short");
+  await releaseAgain();
+  await expect(field).toHaveCount(0);
+  await expect(composer).toBeFocused();
+  await expect(composer).toHaveValue(" Be short");
+  await tab.keyboard.type(".");
+  await expect(composer).toHaveValue(" Be short.");
+  await expect(bar.getByRole("listitem")).toHaveText([
+    "line 11Four?",
+    "line 13Three?",
+  ]);
+  expect(threads).toHaveLength(2);
+  await context.close();
+});
+
+test("does not draft while Enter is held", async () => {
+  const extension = await start(CLASSIC_SPLIT);
+  const { composer, context, tab, type } = extension;
+  await type("new 11", "One?");
+  // From before the question is saved until well after.
+  const release = await holdList(extension);
+  await Promise.all([
+    hold(tab, "Enter", 40),
+    tab.waitForTimeout(400).then(release),
+  ]);
+  await expect(composer).toBeFocused();
+  await expect(composer).toHaveValue("");
+  expect(context.pages()).toHaveLength(1);
+  await context.close();
+});
+
+test("neither adds nor drafts with the Enter of an input method", async () => {
+  const { composer, context, field, tab, type } = await start(CLASSIC_SPLIT);
+  await type("new 11", "Why ");
+  await field.press("End");
+  await composeEnter(tab);
+  await expect(field).toHaveValue("Why việt");
+  await tab.waitForTimeout(300);
+  await expect(field).toBeFocused();
+  await tab.keyboard.press("Enter");
+
+  await expect(composer).toBeFocused();
+  await composeEnter(tab);
+  await expect(composer).toHaveValue("việt");
+  await tab.waitForTimeout(300);
+  await expect(composer).toBeFocused();
+  expect(context.pages()).toHaveLength(1);
+  await context.close();
+});
+
+test("edits and removes questions from the composer", async () => {
+  const { add, bar, card, composer, context, field, getDraft, tab } =
+    await start(CLASSIC_SPLIT);
+  await add("new 11", "One?", "line 11");
+  await add("new 12", "Two?", "line 12");
+  await add("other new", "Three?", "line 1");
+  const chips = bar.getByRole("listitem");
+  const last = bar.getByRole("button", { name: "Edit question about line 1:" });
+
+  // Held to empty the field, Backspace stops there.
+  await tab.keyboard.type("ab");
+  await hold(tab, "Backspace", 8);
+  await expect(composer).toHaveValue("");
+  await expect(composer).toBeFocused();
+  await expect(chips).toHaveCount(3);
+  // The first press only goes to the last question.
+  await tab.keyboard.press("Backspace");
+  await expect(last).toBeFocused();
+  await expect(chips).toHaveCount(3);
+  await tab.keyboard.press("Backspace");
+  await expect(chips).toHaveCount(2);
+  await expect(card("line 1")).toHaveCount(0);
+  await expect(composer).toBeFocused();
+  await bar
+    .getByRole("button", { name: "Remove question about line 12" })
+    .click();
+  await expect(chips).toHaveText(["line 11One?"]);
+  await expect(composer).toBeFocused();
+
+  // A question opens under its lines.
+  await add("other new", "Three?", "line 1");
+  await last.click();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("Three?");
+  await expect(bar).toBeHidden();
+  await expect(tab.locator("tr pogo-ask")).toHaveCount(1);
+  await tab.keyboard.press("Escape");
+  await expect(composer).toBeFocused();
+
+  // Without its file on the page, it opens in place of the composer.
+  await tab.evaluate(() =>
+    document.querySelector("td[id^='diff-0b']")?.closest("table")?.remove()
+  );
+  await expect(card("line 1")).toHaveCount(0);
+  await last.click();
+  await expect(field).toBeFocused();
+  await expect(field).toBeInViewport({ ratio: 1 });
+  await expect(tab.locator("pogo-ask").getByRole("status")).toHaveText(
+    "src/second.ts, line 1"
+  );
+  await field.fill("Three!");
+  await tab.keyboard.press("Enter");
+  await expect(composer).toBeFocused();
+  await expect(chips).toHaveText(["line 11One?", "line 1Three!"]);
+  await expect(tab.locator("pogo-ask")).toHaveCount(0);
+
+  // The last question leaves the text, which waits for the next one.
+  await tab.keyboard.type("Be short.");
+  const remove = bar.getByRole("button", { name: "Remove question" });
+  await remove.first().click();
+  await expect(remove).toHaveCount(1);
+  await remove.click();
+  await expect(chips).toHaveCount(0);
+  await expect(composer).toBeFocused();
+  await expect(composer).toHaveValue("Be short.");
+  await expect(bar.getByRole("status")).toHaveText(
+    "Ask about some lines to draft this"
+  );
+  await expect(bar.getByRole("button")).toBeDisabled();
+  await tab.keyboard.press("Enter");
+  await tab.reload();
+  await expect(composer).toHaveValue("Be short.");
+  await add("new 11", "Again?", "line 11");
+  expect(await getDraft(() => tab.keyboard.press("Enter"))).toBe(
+    `About ${LINE_11}\n\nAgain?\n\nBe short.`
+  );
+  await context.close();
+});
+
+test("keeps the text over a new page, a reload and an old list, and writes it rarely", async () => {
+  const extension = await start(CLASSIC_SPLIT);
+  const { add, bar, card, composer, context, show, tab, worker } = extension;
+  await add("new 11", "One?", "line 11");
+  await worker.evaluate(`{
+    globalThis.writes = 0;
+    chrome.storage.local.onChanged.addListener(() => { globalThis.writes += 1; });
+  }`);
+  await tab.keyboard.type("A text of many keys", { delay: 20 });
+  await expect.poll(() => readStored(extension)).toContain("many keys");
+  expect(await worker.evaluate("globalThis.writes")).toBe(1);
+
+  // GitHub opens its other pages without a load.
+  await tab.keyboard.type("!");
+  await tab.evaluate(() =>
+    history.pushState(null, "", "/octo-org/hello-world/pull/123")
+  );
+  await expect(composer).toHaveCount(0);
+  await tab.evaluate(() => history.back());
+  await expect(composer).toHaveValue("A text of many keys!");
+  await expect(composer).not.toBeFocused();
+
+  // Right after the last key.
+  await composer.press("End");
+  await tab.keyboard.type("?");
+  await tab.reload();
+  await expect(composer).toHaveValue("A text of many keys!?");
+  await expect(card("line 11")).toBeVisible();
+  await expect(composer).not.toBeFocused();
+
+  // Another pull request has none of it.
+  await show(FILES.replace("123", "124"), CLASSIC_SPLIT);
+  await expect(tab.getByText("new 11")).toBeVisible();
+  await expect(composer).toHaveCount(0);
+
+  // As 0.4.1 left it.
+  await worker.evaluate(`chrome.storage.local.set({
+    questions: {
+      "${REPO}/pull/123": {
+        isDrafted: false,
+        questions: [{
+          about: { file: "src/first.ts", lines: "line 12", link: "${FILES}#diff-0aR12" },
+          id: "old",
+          position: 12,
+          text: "Old?",
+        }],
+      },
+    },
+  })`);
+  await show(FILES, CLASSIC_SPLIT);
+  await expect(bar.getByRole("listitem")).toHaveText(["line 12Old?"]);
+  await expect(composer).toHaveValue("");
+  await context.close();
+});
+
+test("shares the text between two tabs, and moves the focus in neither", async () => {
+  const { add, bar, button, composer, context, getDraft, tab } =
+    await start(CLASSIC_SPLIT);
+  await add("new 11", "One?", "line 11");
+  const other = await context.newPage();
+  await other.goto(FILES);
+  const otherField = other.getByRole("textbox", { name: "Add more" });
+  await expect(otherField).toBeVisible();
+  await expect(otherField).not.toBeFocused();
+
+  // The other tab adds a question while this one has text that is not saved.
+  await selectLine(other, "new 12");
+  await other.getByRole("button", { name: "Ask agent" }).click();
+  await other.keyboard.type("Two?");
+  await Promise.all([
+    composer.pressSequentially("From here"),
+    other.keyboard.press("Enter"),
+  ]);
+  await expect(composer).toHaveValue("From here");
+  await expect(otherField).toHaveValue("From here");
+  for (const page of [tab, other]) {
+    // biome-ignore lint/performance/noAwaitInLoops: one tab after another
+    await expect(
+      page.locator("pogo-questions").getByRole("listitem")
+    ).toHaveText(["line 11One?", "line 12Two?"]);
+  }
+
+  // It drafts while the user types here. No key goes to GitHub.
+  await tab.bringToFront();
+  await listen(tab);
+  await composer.focus();
+  await getDraft(() =>
+    other
+      .locator("pogo-questions")
+      .getByRole("button", { name: "Draft 2 in T3 Code" })
+      .click()
+  );
+  await expect(bar.getByRole("status")).toHaveText("Opened in T3 Code");
+  await tab.keyboard.type("more");
+  await expect(tab.locator("body")).not.toHaveAttribute("data-heard");
+
+  // Where the user was on the page, the other tab does not take the focus.
+  await tab.getByText("Description").click();
+  await other
+    .locator("pogo-questions")
+    .getByRole("button", { name: "Edit questions" })
+    .click();
+  await expect(composer).toBeVisible();
+  await expect(composer).not.toBeFocused();
+  await expect(button("Draft 2 in T3 Code")).toBeVisible();
+  await context.close();
+});
+
+test("counts the text in what one draft can hold", async () => {
+  const {
+    add,
+    askButton,
+    bar,
+    button,
+    composer,
+    context,
+    field,
+    getDraft,
+    tab,
+  } = await start(CLASSIC_SPLIT);
+  await add("new 11", "One?", "line 11");
+  await composer.fill(
+    "y".repeat(Number(await composer.getAttribute("maxlength")))
+  );
+  await expect(bar.getByRole("status")).toHaveText("This draft is full");
+  await expect(button("Draft in T3 Code")).toBeEnabled();
+  await selectLine(tab, "new 13");
+  await askButton.click();
+  await expect(field).toHaveAttribute("placeholder", "This draft is full");
+  await expect(button("Add")).toBeDisabled();
+  expect(
+    await getDraft(() => tab.keyboard.press("ControlOrMeta+Enter"))
+  ).toHaveLength(8000);
+  await context.close();
+});
+
+test("says so when another tab took the room for the text", async () => {
+  const extension = await start(CLASSIC_SPLIT);
+  const { add, bar, button, composer, context, tab } = extension;
+  await add("new 11", "One?", "line 11");
+  const other = await context.newPage();
+  await other.goto(FILES);
+  await selectLine(other, "new 12");
+  await other.getByRole("button", { name: "Ask agent" }).click();
+  await other
+    .getByRole("textbox", { name: "Ask about" })
+    .fill("y".repeat(5000));
+  const release = await holdList(extension);
+  await other.keyboard.press("Enter");
+  await tab.bringToFront();
+  await composer.fill("z".repeat(5000));
+  await release();
+  await expect(bar.getByRole("listitem")).toHaveCount(2);
+  await expect(bar.getByRole("status")).toHaveText(
+    "Too long for one draft. Shorten it or remove a question."
+  );
+  await expect(button("Draft 2 in T3 Code")).toBeDisabled();
+  await composer.press("Enter");
+  await expect(composer).toHaveValue("z".repeat(5000));
+  expect(context.pages()).toHaveLength(2);
+  await composer.fill("Fine");
+  await expect(button("Draft 2 in T3 Code")).toBeEnabled();
+  await context.close();
+});

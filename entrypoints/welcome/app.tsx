@@ -6,7 +6,9 @@ import { AskBox, AskButton } from "../ask.content/ask-box";
 
 /** A line to try the box on. It drafts nothing, because no pull request is open. */
 const Sample = () => {
-  const [step, setStep] = useState<"button" | "question" | "drafted">("button");
+  const [step, setStep] = useState<"added" | "button" | "drafted" | "question">(
+    "button"
+  );
   const [question, setQuestion] = useState("");
   const done = () => {
     setQuestion("");
@@ -25,6 +27,7 @@ const Sample = () => {
       {step === "question" ? (
         <AskBox
           lines="line 42"
+          onAdd={() => setStep("added")}
           onChange={setQuestion}
           onClose={() => setStep("button")}
           onDone={done}
@@ -32,7 +35,7 @@ const Sample = () => {
           question={question}
         />
       ) : null}
-      {step === "drafted" ? (
+      {step === "added" || step === "drafted" ? (
         // The focus goes here and not to the button, which a held Enter would press.
         <div
           className="flex flex-col gap-2 text-left text-sm outline-none"
@@ -43,7 +46,11 @@ const Sample = () => {
             {question.trim()}
           </p>
           <div className="flex items-center justify-between gap-2 pl-3">
-            <span role="status">On a pull request, this opens in T3 Code</span>
+            <span role="status">
+              {step === "added"
+                ? "On a pull request, Enter again opens this in T3 Code"
+                : "On a pull request, this opens in T3 Code"}
+            </span>
             <Button onClick={done} size="sm" variant="ghost">
               Done
             </Button>

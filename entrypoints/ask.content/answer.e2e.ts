@@ -197,7 +197,7 @@ test("never shows an old answer for new questions", async () => {
   await other.getByText("kept", { exact: true }).click({ clickCount: 3 });
   await other.getByRole("button", { name: "Ask agent" }).click();
   await other.getByRole("textbox", { name: "Ask about" }).fill("Why keep?");
-  await other.keyboard.press("Alt+Enter");
+  await other.keyboard.press("Enter");
   await otherBar.getByRole("button", { name: DRAFT }).click();
   await expect(otherBar.getByRole("status")).toHaveText("Opened in T3 Code");
 

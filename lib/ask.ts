@@ -110,7 +110,7 @@ const updateQuestions = (
     const next = await update(list);
     if (next !== list) {
       await storedLists.setValue(
-        next.questions.length > 0
+        next.questions.length > 0 || next.note?.trim()
           ? { ...others, [page.url.toLowerCase()]: next }
           : others
       );
@@ -142,14 +142,14 @@ export const readQuestions = (page: PullRequest) =>
 export const changeQuestions = (page: PullRequest, change: QuestionChange) =>
   updateQuestions(page, (list) => changeList(list, change));
 
-/** Drafts all waiting questions in one message. The list stays as it is when that does not open. */
+/** Drafts all waiting questions and their note in one message. The list stays as it is when that does not open. */
 export const draftQuestions = (page: PullRequest) =>
   updateQuestions(page, async (list) => {
-    if (getWaiting(list).length === 0) {
+    if (getWaiting(list).questions.length === 0) {
       return list;
     }
     const draftedAt = Date.now();
-    await sendToThread(page, buildDraft(list.questions));
+    await sendToThread(page, buildDraft(list));
     return { ...list, draftedAt, isDrafted: true };
   });
 

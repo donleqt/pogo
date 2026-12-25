@@ -43,10 +43,12 @@ const PullRequestQuestions = ({
   /** A listed question with the text it is getting. Its box covers the one for a new question. */
   const [editing, setEditing] = useState<Question | null>(null);
   const isBusy = useRef<boolean>(false);
+  /** Whether Enter was pressed again while a question was being saved. */
+  const draftsNext = useRef<boolean>(false);
   const questions = useQuestions(ctx, page);
-  const { change, list, places } = questions;
+  const { change, list, note, places, setNote } = questions;
   const agent = useAnswer(page, list);
-  const { elements, focusNext, isDark, typing, ...placement } =
+  const { elements, isDark, toField, typing, ...placement } =
     usePlacement(host);
 
   /** Closes the box of a saved question. Says no when the user typed on, or went on to another question. */
@@ -75,6 +77,7 @@ const PullRequestQuestions = ({
           closeEdit();
         }
       },
+      onTypedOn: (rest) => setNote((list.isDrafted ? "" : note) + rest),
       onUpdate: () => {
         questions.check();
         place();
@@ -83,13 +86,15 @@ const PullRequestQuestions = ({
       questions,
     });
 
+  const isAway = editing !== null && places?.[editing.id] === "gone";
   const place = useEffectEvent(() => {
     placement.place({
       box:
+        (isAway && "away") ||
         (editing && {
           at: places?.[editing.id] === "here" ? "last" : "top",
           selection: editing.about,
-        }) ??
+        }) ||
         (selection && {
           at: step === "button" && spot ? spot.end : "last",
           selection,
@@ -166,45 +171,72 @@ const PullRequestQuestions = ({
   const draftList = () => {
     // A half-written question keeps its text, as with Escape.
     asking.setStep("button");
-    focusNext.current = BAR;
+    toField.current = true;
     place();
     questions.draft();
   };
 
-  const showEditBox = (question: Question) => {
-    const save = () =>
-      once(() => {
-        focusNext.current = question.id;
-        return closeEdit();
-      });
-    return (
-      <AskBox
-        addLabel="Save"
-        draftLabel={nameDraft(list.questions.length)}
-        key={question.id}
-        lines={question.about.lines}
-        maxLength={getRoom(
-          list.questions.filter(({ id }) => id !== question.id),
-          question.about
-        )}
-        onAdd={save}
-        onChange={(text) => setEditing({ ...question, text })}
-        onClose={save}
-        onDone={() => {
-          focusNext.current = question.id;
-          setEditing(null);
-        }}
-        onDraft={() =>
-          once(async () => {
-            if (await closeEdit()) {
-              draftList();
-            }
-          })
-        }
-        question={question.text}
-      />
-    );
+  /** Saves the open question. A second Enter that comes before that is done is meant for the composer. */
+  const add = (save: () => Promise<boolean>, byKey: boolean) => {
+    toField.current = true;
+    if (isBusy.current) {
+      draftsNext.current ||= byKey;
+      return;
+    }
+    draftsNext.current = false;
+    once(async () => {
+      if ((await save()) && draftsNext.current) {
+        draftList();
+      }
+    });
   };
+
+  const editQuestion = async (question: Question) => {
+    if (await closeEdit()) {
+      setEditing(question);
+      typing.current = true;
+    }
+  };
+
+  const remove = (id: string) => {
+    // With nothing left in the composer, the page gets the focus.
+    toField.current = list.questions.length > 1 || note.trim() !== "";
+    change({ id, type: "remove" });
+  };
+
+  const showEditBox = (question: Question) => (
+    <AskBox
+      addLabel="Save"
+      draftLabel={nameDraft(list.questions.length)}
+      key={question.id}
+      lines={question.about.lines}
+      maxLength={getRoom(
+        {
+          note,
+          questions: list.questions.filter(({ id }) => id !== question.id),
+        },
+        question.about
+      )}
+      onAdd={(byKey) => add(closeEdit, byKey)}
+      onChange={(text) => setEditing({ ...question, text })}
+      onClose={() => add(closeEdit, false)}
+      onDone={() => {
+        toField.current = true;
+        setEditing(null);
+      }}
+      onDraft={() =>
+        once(async () => {
+          if (await closeEdit()) {
+            draftList();
+          }
+        })
+      }
+      question={question.text}
+      status={
+        isAway ? `${question.about.file}, ${question.about.lines}` : undefined
+      }
+    />
+  );
 
   const showNewBox = () => {
     if (!selection || step === "button") {
@@ -212,29 +244,25 @@ const PullRequestQuestions = ({
     }
     const waiting = getWaiting(list);
     const full = isFull(waiting, selection);
-    const add = (otherwise: "failed" | "question") => {
-      const id = crypto.randomUUID();
-      // Set before the wait, so it is forgotten when the user goes on meanwhile.
-      focusNext.current = id;
-      return asking.add(selection, id, otherwise);
-    };
     return (
       <AskBox
         draftLabel={
           step === "failed"
             ? "Try again"
-            : nameDraft(waiting.length + (full ? 0 : 1))
+            : nameDraft(waiting.questions.length + (full ? 0 : 1))
         }
         isFull={full}
         lines={selection.lines}
         maxLength={getRoom(waiting, selection)}
-        onAdd={() => once(() => add("question"))}
+        onAdd={(byKey) => add(() => asking.add(selection, "question"), byKey)}
         onChange={(text) => {
           asking.setText(text);
           asking.setStep("question");
         }}
         onClose={() => {
           asking.setStep("button");
+          draftsNext.current = false;
+          toField.current = false;
           typing.current = false;
           selectAgain(selection);
         }}
@@ -245,7 +273,7 @@ const PullRequestQuestions = ({
         }}
         onDraft={() =>
           once(async () => {
-            if (full || (await add("failed"))) {
+            if (full || (await asking.add(selection, "failed"))) {
               draftList();
             }
           })
@@ -278,12 +306,18 @@ const PullRequestQuestions = ({
             </div>
           </div>
         ) : (
-          <div className="p-2">
+          <div
+            className={cn(
+              "p-2",
+              // In the place of the composer, which is hidden meanwhile.
+              isAway && "fixed inset-x-0 bottom-2 z-40 mx-auto max-w-xl"
+            )}
+          >
             {editing ? showEditBox(editing) : showNewBox()}
           </div>
         )}
       </div>
-      {list.questions.map((question, index) => {
+      {list.questions.map((question) => {
         const { id } = question;
         const where = places?.[id] ?? "gone";
         return where === "gone" || editing?.id === id ? null : (
@@ -296,18 +330,8 @@ const PullRequestQuestions = ({
           >
             <QuestionCard
               isDrafted={list.isDrafted}
-              onEdit={async () => {
-                if (await closeEdit()) {
-                  setEditing(question);
-                  typing.current = true;
-                }
-              }}
-              onRemove={() => {
-                focusNext.current = (
-                  list.questions[index + 1] ?? list.questions[index - 1]
-                )?.id;
-                change({ id, type: "remove" });
-              }}
+              onEdit={() => editQuestion(question)}
+              onRemove={() => remove(id)}
               place={where}
               question={question}
             />
@@ -324,15 +348,24 @@ const PullRequestQuestions = ({
           <QuestionBar
             answer={agent}
             isFailed={questions.isFailed}
-            isShown={list.questions.length > 0 && step === "button" && !editing}
+            isShown={
+              (list.questions.length > 0 || note.trim() !== "") &&
+              step === "button" &&
+              !editing
+            }
             list={list}
+            note={note}
             onDone={() => change({ type: "clear" })}
             onDraft={draftList}
             onEdit={() => {
-              focusNext.current = BAR;
+              toField.current = true;
               change({ type: "editAgain" });
             }}
+            onEditQuestion={editQuestion}
+            onNote={setNote}
+            onNoteDone={questions.saveNote}
             onOpenThread={openThread}
+            onRemove={remove}
           />
         </Host>
       ) : null}

@@ -1,6 +1,8 @@
-import { useEffect, useEffectEvent, useRef } from "react";
+import { CornerDownLeftIcon } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { useKeys } from "./use-keys";
 
 const IS_MAC = navigator.platform.startsWith("Mac");
 
@@ -31,13 +33,9 @@ export const AskButton = ({
   </Button>
 );
 
-/** Whether these keys send the question, to the draft or to the list. */
-const isSendKey = ({ altKey, ctrlKey, key, metaKey }: KeyboardEvent) =>
-  key === "Enter" && (metaKey || ctrlKey || altKey);
-
 /** Takes a question about some lines. */
 export const AskBox = ({
-  addLabel = "Add to list",
+  addLabel = "Add",
   draftLabel = nameDraft(1),
   isFull = false,
   lines,
@@ -56,8 +54,8 @@ export const AskBox = ({
   isFull?: boolean;
   lines: string;
   maxLength?: number;
-  /** Puts the question on the list, or its new text. */
-  onAdd?: () => void;
+  /** Puts the question on the list, or its new text. `byKey` when Enter was pressed for it. */
+  onAdd: (byKey: boolean) => void;
   onChange: (question: string) => void;
   /** Closes the box and keeps the question. */
   onClose: () => void;
@@ -65,7 +63,7 @@ export const AskBox = ({
   onDone: () => void;
   onDraft: () => void;
   question: string;
-  /** Says when the draft did not open. */
+  /** Says when the draft did not open, or which lines it is about when they are not on the page. */
   status?: string | undefined;
 }) => {
   const box = useRef<HTMLDivElement>(null);
@@ -76,45 +74,32 @@ export const AskBox = ({
     // A kept question can be too long once it is about other lines.
     (maxLength !== undefined && question.length > maxLength);
 
-  const send = (toDraft: boolean) => {
-    if (toDraft && (isFull || !isBlocked)) {
-      onDraft();
-    } else if (!(toDraft || isBlocked)) {
-      onAdd?.();
-    }
-  };
-
-  const onKey = useEffectEvent((event: KeyboardEvent) => {
-    if (!(box.current && event.composedPath().includes(box.current))) {
-      return;
-    }
-    // GitHub's shortcuts would take these keys for its own.
-    event.stopImmediatePropagation();
-    if (event.type !== "keydown" || event.isComposing) {
-      return;
-    }
-    if (event.key === "Escape") {
-      event.preventDefault();
-      onClose();
-    } else if (isSendKey(event)) {
-      // It would type a line break.
-      event.preventDefault();
-      if (!event.repeat) {
-        send(event.metaKey || event.ctrlKey);
+  useKeys(
+    () => box.current,
+    (event) => {
+      const toDraft = event.metaKey || event.ctrlKey;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose();
+      } else if (
+        event.key === "Enter" &&
+        // On a button, Enter alone presses it.
+        (toDraft ||
+          (!event.shiftKey && event.composedPath()[0] === field.current))
+      ) {
+        // It would type a line break.
+        event.preventDefault();
+        if (event.repeat) {
+          return;
+        }
+        if (toDraft && (isFull || !isBlocked)) {
+          onDraft();
+        } else if (!(toDraft || isBlocked)) {
+          onAdd(true);
+        }
       }
     }
-  });
-  useEffect(() => {
-    const controller = new AbortController();
-    for (const type of ["keydown", "keypress", "keyup"] as const) {
-      // From the window down, because GitHub also listens before a key reaches the box.
-      addEventListener(type, (event) => onKey(event), {
-        capture: true,
-        signal: controller.signal,
-      });
-    }
-    return () => controller.abort();
-  }, []);
+  );
 
   // Taking the focus scrolls only the field into view, not the buttons under it.
   useEffect(() => {
@@ -151,24 +136,20 @@ export const AskBox = ({
         <Button onClick={onDone} size="sm" variant="ghost">
           Cancel
         </Button>
-        {onAdd ? (
-          <Button
-            disabled={isBlocked}
-            onClick={onAdd}
-            size="sm"
-            variant="outline"
-          >
-            {addLabel}
-            <kbd className="font-sans text-xs opacity-70">
-              {IS_MAC ? "⌥" : "Alt"} Enter
-            </kbd>
-          </Button>
-        ) : null}
-        <Button disabled={isBlocked && !isFull} onClick={onDraft} size="sm">
+        <Button
+          disabled={isBlocked && !isFull}
+          onClick={onDraft}
+          size="sm"
+          variant="outline"
+        >
           {draftLabel}
-          <kbd className="font-sans text-xs opacity-70">
+          <kbd className="font-sans text-xs opacity-70 max-sm:hidden">
             {IS_MAC ? "⌘" : "Ctrl"} Enter
           </kbd>
+        </Button>
+        <Button disabled={isBlocked} onClick={() => onAdd(false)} size="sm">
+          {addLabel}
+          <CornerDownLeftIcon className="opacity-70" />
         </Button>
       </div>
     </div>
