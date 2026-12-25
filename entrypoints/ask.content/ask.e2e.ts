@@ -502,12 +502,14 @@ test("opens no thread from the shortcut while the lines are scrolled away", asyn
   await expect(field).toBeFocused();
   await expect(field).toHaveValue("Why?");
 
-  // Lines that are still selected, without a box.
+  // A new box waits for the lines, because it finds their commit as it opens.
   await tab.keyboard.press("Escape");
   await expect(askButton).toBeVisible();
   const scrollBackAgain = await scrollAway(tab);
   await expectNoThread();
   await scrollBackAgain();
+  await expect(askButton).toBeVisible();
+  await pressShortcut();
   await expect(field).toBeFocused();
   await expect(field).toHaveValue("Why?");
   await context.close();

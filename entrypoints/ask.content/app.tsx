@@ -115,9 +115,13 @@ const PullRequestQuestions = ({
     }
     // The shortcut does not unlock a question that is already drafted.
     if (step === "button" && !editing) {
+      if (!host.isConnected) {
+        // A new box needs its lines on the page, to find their commit.
+        return true;
+      }
       asking.setStep("question");
     }
-    // Off the page while its lines are scrolled away, the box gets the focus once they are back.
+    // An open box whose lines are scrolled away gets the focus once they are back.
     typing.current = true;
     host.shadowRoot?.querySelector("textarea")?.focus();
     return true;

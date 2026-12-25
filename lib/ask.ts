@@ -56,7 +56,8 @@ const storedLists = storage.defineItem<Record<string, QuestionList>>(
  * Whether the lists on disk may still be shown. Chrome forgets this when it
  * closes, so without it they are from before that. It also forgets this when the
  * user turns Pogo off there, and nothing tells the two apart, so that ends the
- * lists too. `updated` is for lists that an update left, and `current` for those
+ * lists too. Only an update while Pogo is off keeps them, as it looks the same as
+ * any other. `updated` is for lists that an update left, and `current` for those
  * checked since Chrome started.
  */
 const storedState = storage.defineItem<"current" | "updated">(
