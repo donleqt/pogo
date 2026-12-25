@@ -50,6 +50,8 @@ export const useComposerKeys = (
       ) {
         const id = target.closest("li")?.dataset.id;
         if (id) {
+          // The field gets the focus at once, and would lose a letter to this key.
+          event.preventDefault();
           onRemove(id);
         } else if (isField && !target.value && event.key === "Backspace") {
           bar.current

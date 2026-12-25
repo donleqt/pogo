@@ -375,9 +375,13 @@ test("edits and removes questions from the composer", async () => {
   // The last question leaves the text, which waits for the next one.
   await tab.keyboard.type("Be short.");
   const remove = bar.getByRole("button", { name: "Remove question" });
-  await remove.first().click();
+  // The key that removes a question changes nothing in the text, which gets the focus.
+  await tab.keyboard.press("Shift+Tab");
+  await tab.keyboard.press("Backspace");
   await expect(remove).toHaveCount(1);
-  await remove.click();
+  await expect(composer).toBeFocused();
+  await expect(composer).toHaveValue("Be short.");
+  await remove.press("Enter");
   await expect(chips).toHaveCount(0);
   await expect(composer).toBeFocused();
   await expect(composer).toHaveValue("Be short.");
