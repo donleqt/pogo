@@ -769,8 +769,17 @@ test("links to the exact commit", async () => {
 });
 
 test("never names a commit where the code is not the same", async () => {
-  const { answer, answerFile, askButton, context, field, getDraft, show, tab } =
-    await launch();
+  const {
+    answer,
+    answerFile,
+    askButton,
+    card,
+    context,
+    field,
+    getDraft,
+    show,
+    tab,
+  } = await launch();
   await answer(
     `${REPO}/pull/123/files`,
     buildChanges(BASE, [FIRST, SECOND, HEAD])
@@ -829,6 +838,31 @@ test("never names a commit where the code is not the same", async () => {
   expect(await getDraft(() => tab.keyboard.press("ControlOrMeta+Enter"))).toBe(
     today
   );
+
+  // It can also draw a line it left out before, from an older commit than the one found.
+  await answerFile(`${HEAD}/src/after.ts`, [
+    "one",
+    "two",
+    "pushed",
+    "added",
+    "kept",
+  ]);
+  await show(`${FILES}#diff-0bR5`, NEWER_UNIFIED);
+  const foundNewer = tab.waitForResponse(`${REPO}/blob/${HEAD}/src/after.ts`);
+  await askButton.click();
+  await field.fill("Why?");
+  await foundNewer;
+  await tab.getByText("kept").evaluate((code) => {
+    const row = code.closest("tr");
+    row?.insertAdjacentHTML(
+      "beforebegin",
+      row.outerHTML.replaceAll('5"', '3"').replace("kept", "three")
+    );
+  });
+  expect(await getDraft(() => tab.keyboard.press("ControlOrMeta+Enter"))).toBe(
+    today
+  );
+  await expect(card("line 5")).not.toContainText("another version");
   await context.close();
 });
 

@@ -165,7 +165,8 @@ export const useQuestions = (ctx: ContentScriptContext, page: PullRequest) => {
         lookups.current.set(
           question.id,
           Promise.all([lookup.found, added]).then(async ([found]) => {
-            if (found) {
+            // GitHub can draw more lines after the search started, and from an older commit.
+            if (found && findPlace(question.about, found) !== "changed") {
               known.current.set(question.id, found);
               await send({
                 change: {
