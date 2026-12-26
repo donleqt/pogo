@@ -626,6 +626,28 @@ test("comes and goes with the switch in open tabs, and survives an update", asyn
   await context.close();
 });
 
+test("takes the script that Chrome kept but does not list yet as it starts", async () => {
+  const { context, worker } = await launch();
+  expect(
+    await worker.evaluate(`(async () => {
+      const failed = [];
+      self.addEventListener("unhandledrejection", ({ reason }) =>
+        failed.push(reason.message)
+      );
+      self.list = chrome.scripting.getRegisteredContentScripts;
+      chrome.scripting.getRegisteredContentScripts = async () => {
+        chrome.scripting.getRegisteredContentScripts = self.list;
+        return [];
+      };
+      chrome.runtime.onStartup.dispatch();
+      await navigator.locks.request("ask", () => null);
+      await new Promise((done) => setTimeout(done, 100));
+      return { failed, kept: (await self.list()).length };
+    })()`)
+  ).toEqual({ failed: [], kept: 1 });
+  await context.close();
+});
+
 test("starts on a page that loads while the switch turns on", async () => {
   const { context, holdSwitchOn, show, switchAccess, tab } =
     await launchExtension();

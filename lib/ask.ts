@@ -175,6 +175,22 @@ const start = async (tabId: number) => {
   }
 };
 
+/**
+ * Adds the script to GitHub's pages. Resolves to false when Chrome has it
+ * already, which it does not list while it still starts.
+ */
+const register = async () => {
+  try {
+    await browser.scripting.registerContentScripts([SCRIPT]);
+    return true;
+  } catch (error) {
+    if (String(error).includes(`Duplicate script ID '${SCRIPT.id}'`)) {
+      return false;
+    }
+    throw error;
+  }
+};
+
 /** Puts the script on GitHub's pages, or takes it away, to match the switch. Open tabs follow without a reload. */
 export const keepAsk = () =>
   // One at a time, so turning the switch off and on again ends on.
@@ -188,7 +204,9 @@ export const keepAsk = () =>
       return;
     }
     if (on) {
-      await browser.scripting.registerContentScripts([SCRIPT]);
+      if (!(await register())) {
+        return;
+      }
     } else {
       await browser.scripting.unregisterContentScripts({ ids: [SCRIPT.id] });
     }
