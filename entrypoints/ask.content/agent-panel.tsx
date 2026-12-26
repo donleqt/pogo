@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { ChevronDownIcon } from "lucide-react";
+import { ChevronDownIcon, ExternalLinkIcon } from "lucide-react";
 import type { RefObject } from "react";
 import { AgentStatus } from "@/components/agent-status";
 import { Button } from "@/components/ui/button";
@@ -29,34 +29,62 @@ export const AgentLine = ({ agent, at }: { agent: Agent; at: number }) => (
   </>
 );
 
-/** The status as a small button in the corner. Only an agent that waits for the user stands out. */
+/** Both parts of the pill, which look like one. They do not move when pressed, because that would tear them apart. */
+const PART =
+  "relative h-9 text-popover-foreground focus-visible:z-10 active:not-aria-[haspopup]:translate-y-0";
+
+/** The status in the corner, which opens the panel, with a button at its end that opens the thread. Only an agent that waits for the user stands out. */
 export const AgentPill = ({
   agent,
   at,
-  onClick,
+  onOpen,
+  onOpenThread,
   ref,
 }: {
   agent: Agent;
   at: number;
-  onClick: () => void;
+  onOpen: () => void;
+  onOpenThread: () => void;
   ref: RefObject<HTMLButtonElement | null>;
-}) => (
-  <Button
-    className={cn(
-      "pointer-events-auto h-9 gap-2 rounded-full px-3.5 font-semibold shadow-lg",
-      agent.status === "needsYou"
-        ? "border-warning dark:border-warning bg-[color-mix(in_oklab,var(--warning)_25%,var(--popover))] hover:bg-[color-mix(in_oklab,var(--warning)_35%,var(--popover))] dark:bg-[color-mix(in_oklab,var(--warning)_25%,var(--popover))] dark:hover:bg-[color-mix(in_oklab,var(--warning)_35%,var(--popover))]"
-        : "bg-popover hover:bg-muted dark:bg-popover dark:hover:bg-muted"
-    )}
-    onClick={onClick}
-    ref={ref}
-    size="sm"
-    variant="outline"
-  >
-    <span className="sr-only">Agent: </span>
-    <AgentLine agent={agent} at={at} />
-  </Button>
-);
+}) => {
+  const color =
+    agent.status === "needsYou"
+      ? "border-warning dark:border-warning bg-[color-mix(in_oklab,var(--warning)_25%,var(--popover))] hover:bg-[color-mix(in_oklab,var(--warning)_35%,var(--popover))] dark:bg-[color-mix(in_oklab,var(--warning)_25%,var(--popover))] dark:hover:bg-[color-mix(in_oklab,var(--warning)_35%,var(--popover))]"
+      : "bg-popover hover:bg-muted dark:bg-popover dark:hover:bg-muted";
+  return (
+    <div className="pointer-events-auto flex rounded-full shadow-lg">
+      <Button
+        className={cn(
+          PART,
+          "gap-2 rounded-l-full rounded-r-none border-r-0 pr-3 pl-3.5 font-semibold",
+          color
+        )}
+        onClick={onOpen}
+        ref={ref}
+        size="sm"
+        variant="outline"
+      >
+        <span className="sr-only">Agent: </span>
+        <AgentLine agent={agent} at={at} />
+      </Button>
+      <Button
+        aria-label="Open thread"
+        className={cn(
+          PART,
+          "w-9 rounded-l-none rounded-r-full border-l-0 pr-0.5 before:absolute before:inset-y-2 before:left-0 before:w-px before:bg-current/20",
+          agent.status === "needsYou" || "text-muted-foreground",
+          color
+        )}
+        onClick={onOpenThread}
+        size="icon-sm"
+        title="Open thread"
+        variant="outline"
+      >
+        <ExternalLinkIcon className="size-3.5" />
+      </Button>
+    </div>
+  );
+};
 
 const Answer = ({ reply }: { reply: string | null | undefined }) => {
   if (reply) {

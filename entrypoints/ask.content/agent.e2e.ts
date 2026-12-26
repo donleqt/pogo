@@ -57,6 +57,8 @@ const start = async ({
     },
     panel,
     pill: tab.getByRole("button", { name: "Agent:" }),
+    /** The end of the pill. The panel has a button with this name too, but never at the same time. */
+    pillEnd: tab.getByRole("button", { exact: true, name: "Open thread" }),
     press: (name: string) =>
       panel.getByRole("button", { exact: true, name }).click(),
     /** Makes the page look at once, as it does when the connection changes. */
@@ -150,6 +152,29 @@ test("opens a panel with the last answer, and loads that only once", async () =>
   await expect(answer).toHaveText("Those too.");
   expect(countLoads()).toBe(2);
   expect(t3Code.requests.join()).not.toContain("/transcript");
+  await close();
+});
+
+test("opens the thread from the pill, without the panel", async () => {
+  const { close, context, getDraft, panel, pill, pillEnd, tab } = await start();
+  await expect(pill).toHaveText("Agent: Working");
+  expect(await getDraft(() => pillEnd.click())).toBeNull();
+  await expect(panel).toHaveCount(0);
+
+  await pill.focus();
+  await tab.keyboard.press("Tab");
+  await expect(pillEnd).toBeFocused();
+  for (const key of ["Enter", "Space"]) {
+    // biome-ignore lint/performance/noAwaitInLoops: one key at a time
+    expect(await getDraft(() => tab.keyboard.press(key))).toBeNull();
+    await expect(panel).toHaveCount(0);
+  }
+
+  await tab.keyboard.press("Shift+Tab");
+  await expect(pill).toBeFocused();
+  await tab.keyboard.press("Space");
+  await expect(panel).toBeFocused();
+  expect(context.pages()).toHaveLength(1);
   await close();
 });
 
@@ -432,6 +457,7 @@ test("obeys only the user, and no script on the page", async () => {
   await attack();
   await tab.waitForTimeout(300);
   await expect(panel).toHaveCount(0);
+  expect(context.pages()).toHaveLength(1);
 
   await pill.click();
   await attack();
@@ -455,12 +481,12 @@ test("obeys only the user, and no script on the page", async () => {
 });
 
 test("stays out of the way of GitHub's chat", async () => {
-  const { close, panel, pill, tab } = await start({
+  const { close, panel, pill, pillEnd, tab } = await start({
     html: PAGE + CHATS,
   });
   /** Reads how far the pill is from the right and the bottom of the window. */
   const readCorner = async () => {
-    const box = await pill.boundingBox();
+    const box = await pillEnd.boundingBox();
     const size = tab.viewportSize();
     return (
       box &&
