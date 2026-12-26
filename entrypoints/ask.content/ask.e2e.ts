@@ -627,7 +627,8 @@ test("comes and goes with the switch in open tabs, and survives an update", asyn
 });
 
 test("takes the script that Chrome kept but does not list yet as it starts", async () => {
-  const { context, worker } = await launch();
+  const { context, expectTabsTold, worker } = await launch();
+  await expectTabsTold(true);
   expect(
     await worker.evaluate(`(async () => {
       const failed = [];
