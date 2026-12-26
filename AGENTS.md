@@ -45,7 +45,9 @@ A second switch, in the settings only, is the connection in `lib/t3-code.ts`, al
 - `pnpm format` fixes lint and format errors.
 - `pnpm type-check`, `pnpm test` and `pnpm test:e2e` must pass.
 
-Releases go to the Chrome Web Store through `.github/workflows/store.yml`. Never approve its `chrome-web-store` deployment: that click is the owner's.
+Releases go to the Chrome Web Store through `.github/workflows/store.yml`. Approve its `chrome-web-store` deployment only once the owner said yes to that release and the store draft is checked.
+
+A bot opens the release pull request, so CI does not run on it. Close and reopen it as the owner to start the checks.
 
 Work is tracked in this repo's GitHub Issues.
 
