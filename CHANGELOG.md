@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/donleqt/pogo/compare/v0.5.0...v0.6.0) (2026-12-26)
+
+
+### Features
+
+* open the thread from the status button ([#31](https://github.com/donleqt/pogo/issues/31)) ([7972ea3](https://github.com/donleqt/pogo/commit/7972ea317cdc154414b450b3c8d1a718c8acbcb8))
+
 ## [0.5.0](https://github.com/donleqt/pogo/compare/v0.4.1...v0.5.0) (2026-12-25)
 
 
