@@ -54,7 +54,7 @@ Add, edit, reorder or remove actions in the settings, behind the gear in the pop
 
 **Ask agent and review count**, in the settings, is one switch for both. The count is the number of pull requests that ask you personally for a review, on the Pogo icon and in the popup. It needs you to be signed in to GitHub in the same browser. The switch is off until you turn it on.
 
-**Answers from T3 Code**, in the settings, shows in the corner of a pull request what your agent is doing there. Click it for the last answer. T3 Code has to run on the same computer. The switch is off until you turn it on and connect with a code from T3 Code.
+**Answers from T3 Code**, in the settings, shows in the corner of a pull request what your agent is doing there. Click it for the last answer, or the icon at its end for the thread. T3 Code has to run on the same computer. The switch is off until you turn it on and connect with a code from T3 Code.
 
 Press <kbd>Alt</kbd>+<kbd>P</kbd> with lines selected to ask about them, once **Ask agent** is on. Otherwise it runs the first action in the popup, which is **Open thread** until you change the list. Change the shortcut at `chrome://extensions/shortcuts`.
 

@@ -17,7 +17,7 @@ const MAX_ACTIONS = 2;
 export const CORNER =
   "fixed right-(--corner-right,var(--side)) bottom-(--corner-bottom,var(--side)) left-(--side) z-(--corner-layer,40) [--side:1rem] max-sm:[--side:0.5rem]";
 
-/** Shows what the agent does as a small button that opens a panel. The questions take their place while there are any. */
+/** Shows what the agent does as a small button that opens a panel, next to one that opens the thread. The questions take their place while there are any. */
 export const AgentCorner = ({
   agent,
   at,
@@ -110,7 +110,8 @@ export const AgentCorner = ({
         <AgentPill
           agent={agent}
           at={at}
-          onClick={() => toggle(true)}
+          onOpen={() => toggle(true)}
+          onOpenThread={() => onOpenThread()}
           ref={pill}
         />
       ) : null}
