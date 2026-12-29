@@ -254,7 +254,7 @@ test("turns the review count on and off", async () => {
   await expectBadge("3");
   expect(new Set(github.requests)).toEqual(
     new Set([
-      "GET /search?q=is%3Aopen+is%3Apr+archived%3Afalse+user-review-requested%3A%40me&type=pullrequests",
+      "GET /search?q=is%3Aopen+is%3Apr+archived%3Afalse+review-requested%3A%40me&type=pullrequests",
     ])
   );
   await tab.reload();
