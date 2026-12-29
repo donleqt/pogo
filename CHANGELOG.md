@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.6.1](https://github.com/donleqt/pogo/compare/v0.6.0...v0.6.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* count reviews asked from your team ([#39](https://github.com/donleqt/pogo/issues/39)) ([b3bb0fb](https://github.com/donleqt/pogo/commit/b3bb0fb0f26346c12d8dbe807b2a294fdd24f98c))
+* stop a false error when Chrome starts with Ask agent on ([#33](https://github.com/donleqt/pogo/issues/33)) ([0bb8e81](https://github.com/donleqt/pogo/commit/0bb8e8178088c42ae0fbf05750f1b6af02d6b044))
+
 ## [0.6.0](https://github.com/donleqt/pogo/compare/v0.5.0...v0.6.0) (2026-12-26)
 
 
