@@ -21,7 +21,7 @@ Jump from the pull request you're looking at to the agent thread that owns it.
 
 ## Demo
 
-https://github.com/user-attachments/assets/d4b80c7e-cf51-44c4-a0b7-55b9fe4bf594
+https://github.com/user-attachments/assets/42203b39-eedd-4d67-8e45-e1d216a0e6ea
 
 ## Install
 
