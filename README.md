@@ -17,8 +17,6 @@ Jump from the pull request you're looking at to the agent thread that owns it.
 
 </div>
 
-![Asking about selected lines in a pull request with Pogo](https://github.com/user-attachments/assets/8abe5929-02f3-4ddf-9d58-b20bb20aebff)
-
 ## Demo
 
 https://github.com/user-attachments/assets/42203b39-eedd-4d67-8e45-e1d216a0e6ea
