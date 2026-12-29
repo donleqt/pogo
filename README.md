@@ -21,6 +21,8 @@ Jump from the pull request you're looking at to the agent thread that owns it.
 
 https://github.com/user-attachments/assets/42203b39-eedd-4d67-8e45-e1d216a0e6ea
 
+[Watch the 40-second intro](https://github.com/user-attachments/assets/37bfa348-5e50-4bdc-83ee-6d8e429c4734)
+
 ## Install
 
 Pogo works with GitHub and [T3 Code](https://t3.codes), in Chrome 127 or later.

@@ -58,4 +58,4 @@ After opening a pull request, comment `@coderabbitai review` on it. CodeRabbit d
 - Write only what the reader needs to act. Cut a line if the doc still works
   without it.
 - README follows a fixed layout: logo, up to three badges, one-line pitch,
-  links, demo video, install steps, one line per action.
+  links, demo video, intro link, install steps, one line per action.
