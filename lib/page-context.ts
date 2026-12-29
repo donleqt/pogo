@@ -66,9 +66,9 @@ export const REVIEW_REQUESTS = "https://github.com/pulls/review-requested";
 /** The pages Pogo may run on once the user turns it on. */
 export const GITHUB = "https://github.com/*";
 
-/** GitHub answers this search with JSON. It leaves out requests made to a team. */
+/** GitHub answers this search with JSON. It counts what the list above shows, also requests made to a team. */
 const WAITING_REVIEWS = `https://github.com/search?${new URLSearchParams({
-  q: "is:open is:pr archived:false user-review-requested:@me",
+  q: "is:open is:pr archived:false review-requested:@me",
   type: "pullrequests",
 })}`;
 
