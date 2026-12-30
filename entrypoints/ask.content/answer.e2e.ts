@@ -341,6 +341,20 @@ test("shows a reply as text that can load nothing and run nothing", async () => 
   await close();
 });
 
+test("keeps the buttons under a long answer in a short window", async () => {
+  const { answer, bar, button, close, message, t3Code, tab } = await start();
+  t3Code.send(message);
+  t3Code.finish(`${"One more line.\n\n".repeat(60)}The end.`);
+  await button("Show answer").click();
+  await tab.setViewportSize({ height: 200, width: 400 });
+  await expect(bar).toBeInViewport({ ratio: 1 });
+  await answer.focus();
+  await tab.keyboard.press("End");
+  await expect(answer.getByText("The end.")).toBeInViewport({ ratio: 1 });
+  await expect(button("Done")).toBeInViewport({ ratio: 1 });
+  await close();
+});
+
 test("asks T3 Code nothing away from the pull request", async () => {
   const { bar, close, message, status, t3Code, tab } = await start();
   t3Code.send(message);

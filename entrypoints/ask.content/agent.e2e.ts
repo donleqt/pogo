@@ -278,6 +278,61 @@ test("offers the user's own first actions, but not while the agent waits", async
   await close();
 });
 
+test("scrolls only the answer, and keeps the rest of the panel in a short window", async () => {
+  const { answer, close, panel, pill, readAgain, t3Code, tab, worker } =
+    await start({ html: `${PAGE}<div style="height: 3000px"></div>` });
+  await worker.evaluate(
+    `chrome.storage.local.set({ actions: ["Handle", "Improve"].map((label) => ({ appliesTo: "pull-request", label: label + " every open review comment on this pull request", message: "{url}" })) })`
+  );
+  t3Code.finish(`${"One more line.\n\n".repeat(60)}The end.`);
+  await readAgain();
+  await tab.setViewportSize({ height: 300, width: 400 });
+  await pill.click();
+  const end = answer.getByText("The end.");
+  await expect(end).toBeAttached();
+  await expect(panel.getByRole("button")).toHaveCount(4);
+  await expect(panel).toBeInViewport({ ratio: 1 });
+  await expect(end).not.toBeInViewport();
+
+  await answer.focus();
+  await tab.keyboard.press("End");
+  await expect(end).toBeInViewport({ ratio: 1 });
+  for (const button of await panel.getByRole("button").all()) {
+    // biome-ignore lint/performance/noAwaitInLoops: one button at a time
+    await expect(button).toBeInViewport({ ratio: 1 });
+  }
+  // At its end, the page behind stays where it is.
+  await answer.hover();
+  await tab.mouse.wheel(0, 500);
+  await tab.keyboard.press("PageDown");
+  await tab.waitForTimeout(500);
+  expect(await tab.evaluate(() => scrollY)).toBe(0);
+
+  // Too short for all buttons, which scroll then, with the wheel and the keyboard.
+  await tab.setViewportSize({ height: 200, width: 400 });
+  await expect(panel).toBeInViewport({ ratio: 1 });
+  const last = panel.getByRole("button", { name: "Improve" });
+  await expect(last).not.toBeInViewport({ ratio: 1 });
+  await panel.getByRole("button", { name: "Open thread" }).hover();
+  await tab.mouse.wheel(0, 500);
+  await expect(last).toBeInViewport({ ratio: 1 });
+  await answer.focus();
+  for (const name of ["Open thread", "Handle", "Improve"]) {
+    const button = panel.getByRole("button", { name });
+    // biome-ignore lint/performance/noAwaitInLoops: one button at a time
+    await tab.keyboard.press("Tab");
+    await expect(button).toBeFocused();
+    await expect(button).toBeInViewport({ ratio: 1 });
+  }
+  await expect(
+    panel.getByRole("button", { name: "Make small" })
+  ).toBeInViewport({ ratio: 1 });
+
+  await tab.setViewportSize({ height: 1000, width: 1280 });
+  await expect.poll(async () => (await panel.boundingBox())?.height).toBe(800);
+  await close();
+});
+
 test("shows nothing without a connection, a linked thread or T3 Code", async () => {
   const { bar, close, connect, pill, readAgain, show, t3Code, tab } =
     await start({ isConnected: false });
@@ -356,18 +411,35 @@ test("shows text typed after the draft opened, and gives it back", async () => {
   await field.fill("Why add?");
   await tab.keyboard.press("Enter");
   await composer.fill("Be short.");
+  const late = `In Dutch.${"\nOne more line.".repeat(9)}`;
   const release = await holdDraft(extension);
   const message = await getDraft(() => tab.keyboard.press("Enter"));
   // Until the page hears of the draft, the composer still takes text.
-  await tab.keyboard.insertText(" In Dutch.");
+  await tab.keyboard.insertText(` ${late}`);
   await release();
   expect(message).toContain("Be short.");
   t3Code.send(message ?? "");
   expect(message).not.toContain("Dutch");
   await expect(bar).toContainText("Working");
-  await expect(bar).toContainText("Not in the draft: In Dutch.");
+  const text = bar.getByText("Not in the draft: In Dutch.");
+  await expect(text).toBeVisible();
+
+  // It makes room for the buttons in a short window, after the answer did.
+  t3Code.finish("One more line.\n\n".repeat(60));
+  await bar.getByRole("button", { name: "Show answer" }).click();
+  await tab.setViewportSize({ height: 300, width: 400 });
+  await expect.poll(async () => (await text.boundingBox())?.height).toBe(112);
+  await tab.setViewportSize({ height: 200, width: 400 });
+  await expect(bar).toBeInViewport({ ratio: 1 });
+  await expect(text).toBeInViewport({ ratio: 1 });
+  for (const name of ["Hide answer", "Open thread", "Done"]) {
+    // biome-ignore lint/performance/noAwaitInLoops: one button at a time
+    await expect(bar.getByRole("button", { name })).toBeInViewport({
+      ratio: 1,
+    });
+  }
   await bar.getByRole("button", { name: "Done" }).click();
-  await expect(composer).toHaveValue("In Dutch.");
+  await expect(composer).toHaveValue(late);
   await close();
 });
 

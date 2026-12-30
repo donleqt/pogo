@@ -183,8 +183,9 @@ export const QuestionBar = ({
       className={cn(
         "outline-none",
         isShown
-          ? "bg-popover text-popover-foreground focus-visible:ring-ring/50 pointer-events-auto flex max-w-full flex-wrap items-center gap-2 rounded-xl border p-2 text-sm whitespace-nowrap shadow-lg focus-visible:ring-3"
+          ? "bg-popover text-popover-foreground focus-visible:ring-ring/50 pointer-events-auto flex max-w-full gap-2 rounded-xl border p-2 text-sm whitespace-nowrap shadow-lg focus-visible:ring-3"
           : "absolute",
+        reply ? "min-h-0 flex-col" : "flex-wrap items-center",
         isShown && !list.isDrafted && "w-full max-w-135",
         list.isDrafted && (reply || leftover) && "w-full max-w-100"
       )}
@@ -206,7 +207,7 @@ export const QuestionBar = ({
       {reply ? (
         <section
           aria-label="Answer"
-          className="focus-visible:ring-ring/50 -mx-2 max-h-[60vh] w-[calc(100%+1rem)] overflow-y-auto border-y px-3.5 py-3 text-left wrap-anywhere whitespace-normal outline-none focus-visible:ring-3 focus-visible:ring-inset"
+          className="focus-visible:ring-ring/50 -mx-2 min-h-0 w-[calc(100%+1rem)] shrink-99999 overflow-y-auto overscroll-contain border-y px-3.5 py-3 text-left wrap-anywhere whitespace-normal outline-none focus-visible:ring-3 focus-visible:ring-inset"
           // biome-ignore lint/a11y/noNoninteractiveTabindex: a long answer scrolls with the arrow keys
           tabIndex={0}
         >
