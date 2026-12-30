@@ -207,7 +207,7 @@ export const QuestionBar = ({
       {reply ? (
         <section
           aria-label="Answer"
-          className="focus-visible:ring-ring/50 -mx-2 min-h-0 w-[calc(100%+1rem)] overflow-y-auto overscroll-contain border-y px-3.5 py-3 text-left wrap-anywhere whitespace-normal outline-none focus-visible:ring-3 focus-visible:ring-inset"
+          className="focus-visible:ring-ring/50 -mx-2 min-h-0 w-[calc(100%+1rem)] shrink-99999 overflow-y-auto overscroll-contain border-y px-3.5 py-3 text-left wrap-anywhere whitespace-normal outline-none focus-visible:ring-3 focus-visible:ring-inset"
           // biome-ignore lint/a11y/noNoninteractiveTabindex: a long answer scrolls with the arrow keys
           tabIndex={0}
         >
@@ -215,7 +215,7 @@ export const QuestionBar = ({
         </section>
       ) : null}
       {isShown && leftover ? (
-        <p className="max-h-28 w-full shrink-0 overflow-y-auto px-1.5 wrap-anywhere whitespace-pre-wrap">
+        <p className="max-h-28 w-full overflow-y-auto px-1.5 wrap-anywhere whitespace-pre-wrap">
           <span className="text-muted-foreground">Not in the draft: </span>
           {leftover}
         </p>

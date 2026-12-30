@@ -308,6 +308,26 @@ test("scrolls only the answer, and keeps the rest of the panel in a short window
   await tab.waitForTimeout(500);
   expect(await tab.evaluate(() => scrollY)).toBe(0);
 
+  // Too short for all buttons, which scroll then, with the wheel and the keyboard.
+  await tab.setViewportSize({ height: 200, width: 400 });
+  await expect(panel).toBeInViewport({ ratio: 1 });
+  const last = panel.getByRole("button", { name: "Improve" });
+  await expect(last).not.toBeInViewport({ ratio: 1 });
+  await panel.getByRole("button", { name: "Open thread" }).hover();
+  await tab.mouse.wheel(0, 500);
+  await expect(last).toBeInViewport({ ratio: 1 });
+  await answer.focus();
+  for (const name of ["Open thread", "Handle", "Improve"]) {
+    const button = panel.getByRole("button", { name });
+    // biome-ignore lint/performance/noAwaitInLoops: one button at a time
+    await tab.keyboard.press("Tab");
+    await expect(button).toBeFocused();
+    await expect(button).toBeInViewport({ ratio: 1 });
+  }
+  await expect(
+    panel.getByRole("button", { name: "Make small" })
+  ).toBeInViewport({ ratio: 1 });
+
   await tab.setViewportSize({ height: 1000, width: 1280 });
   await expect.poll(async () => (await panel.boundingBox())?.height).toBe(800);
   await close();
@@ -391,18 +411,35 @@ test("shows text typed after the draft opened, and gives it back", async () => {
   await field.fill("Why add?");
   await tab.keyboard.press("Enter");
   await composer.fill("Be short.");
+  const late = `In Dutch.${"\nOne more line.".repeat(9)}`;
   const release = await holdDraft(extension);
   const message = await getDraft(() => tab.keyboard.press("Enter"));
   // Until the page hears of the draft, the composer still takes text.
-  await tab.keyboard.insertText(" In Dutch.");
+  await tab.keyboard.insertText(` ${late}`);
   await release();
   expect(message).toContain("Be short.");
   t3Code.send(message ?? "");
   expect(message).not.toContain("Dutch");
   await expect(bar).toContainText("Working");
-  await expect(bar).toContainText("Not in the draft: In Dutch.");
+  const text = bar.getByText("Not in the draft: In Dutch.");
+  await expect(text).toBeVisible();
+
+  // It makes room for the buttons in a short window, after the answer did.
+  t3Code.finish("One more line.\n\n".repeat(60));
+  await bar.getByRole("button", { name: "Show answer" }).click();
+  await tab.setViewportSize({ height: 300, width: 400 });
+  await expect.poll(async () => (await text.boundingBox())?.height).toBe(112);
+  await tab.setViewportSize({ height: 200, width: 400 });
+  await expect(bar).toBeInViewport({ ratio: 1 });
+  await expect(text).toBeInViewport({ ratio: 1 });
+  for (const name of ["Hide answer", "Open thread", "Done"]) {
+    // biome-ignore lint/performance/noAwaitInLoops: one button at a time
+    await expect(bar.getByRole("button", { name })).toBeInViewport({
+      ratio: 1,
+    });
+  }
   await bar.getByRole("button", { name: "Done" }).click();
-  await expect(composer).toHaveValue("In Dutch.");
+  await expect(composer).toHaveValue(late);
   await close();
 });
 
