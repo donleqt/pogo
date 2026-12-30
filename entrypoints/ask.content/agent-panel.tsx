@@ -136,7 +136,7 @@ export const AgentPanel = ({
       </Button>
     </div>
     <p
-      className="text-muted-foreground truncate pr-3.5 pb-2 pl-7.5 text-xs"
+      className="text-muted-foreground shrink-0 truncate pr-3.5 pb-2 pl-7.5 text-xs"
       title={agent.title}
     >
       {agent.title}
@@ -144,7 +144,7 @@ export const AgentPanel = ({
     {/* biome-ignore lint/a11y/useSemanticElements: the panel around it is the section */}
     <div
       aria-label="Last answer"
-      className="focus-visible:ring-ring/50 max-h-52.5 overflow-y-auto border-t px-3.5 py-3 wrap-anywhere outline-none focus-visible:ring-3 focus-visible:ring-inset"
+      className="focus-visible:ring-ring/50 min-h-0 overflow-y-auto overscroll-contain border-t px-3.5 py-3 wrap-anywhere outline-none focus-visible:ring-3 focus-visible:ring-inset"
       role="region"
       // biome-ignore lint/a11y/noNoninteractiveTabindex: a long answer scrolls with the arrow keys
       tabIndex={0}

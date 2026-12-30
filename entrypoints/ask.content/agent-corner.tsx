@@ -85,7 +85,8 @@ export const AgentCorner = ({
     <div
       className={cn(
         CORNER,
-        "pointer-events-none flex flex-col items-end gap-2",
+        // Both answers grow up to this height, clear of the window's edges and GitHub's chat.
+        "pointer-events-none flex max-h-[min(80%,100%-var(--corner-bottom,var(--side))-var(--side))] flex-col items-end justify-end gap-2",
         // The status makes way for GitHub's chat, but never what the user types in.
         shows === "status" && "[visibility:var(--status-visibility,visible)]"
       )}

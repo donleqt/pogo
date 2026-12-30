@@ -278,6 +278,41 @@ test("offers the user's own first actions, but not while the agent waits", async
   await close();
 });
 
+test("scrolls only the answer, and keeps the rest of the panel in a short window", async () => {
+  const { answer, close, panel, pill, readAgain, t3Code, tab, worker } =
+    await start({ html: `${PAGE}<div style="height: 3000px"></div>` });
+  await worker.evaluate(
+    `chrome.storage.local.set({ actions: ["Handle", "Improve"].map((label) => ({ appliesTo: "pull-request", label: label + " every open review comment on this pull request", message: "{url}" })) })`
+  );
+  t3Code.finish(`${"One more line.\n\n".repeat(60)}The end.`);
+  await readAgain();
+  await tab.setViewportSize({ height: 300, width: 400 });
+  await pill.click();
+  const end = answer.getByText("The end.");
+  await expect(end).toBeAttached();
+  await expect(panel.getByRole("button")).toHaveCount(4);
+  await expect(panel).toBeInViewport({ ratio: 1 });
+  await expect(end).not.toBeInViewport();
+
+  await answer.focus();
+  await tab.keyboard.press("End");
+  await expect(end).toBeInViewport({ ratio: 1 });
+  for (const button of await panel.getByRole("button").all()) {
+    // biome-ignore lint/performance/noAwaitInLoops: one button at a time
+    await expect(button).toBeInViewport({ ratio: 1 });
+  }
+  // At its end, the page behind stays where it is.
+  await answer.hover();
+  await tab.mouse.wheel(0, 500);
+  await tab.keyboard.press("PageDown");
+  await tab.waitForTimeout(500);
+  expect(await tab.evaluate(() => scrollY)).toBe(0);
+
+  await tab.setViewportSize({ height: 1000, width: 1280 });
+  await expect.poll(async () => (await panel.boundingBox())?.height).toBe(800);
+  await close();
+});
+
 test("shows nothing without a connection, a linked thread or T3 Code", async () => {
   const { bar, close, connect, pill, readAgain, show, t3Code, tab } =
     await start({ isConnected: false });
