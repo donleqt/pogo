@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.2](https://github.com/donleqt/pogo/compare/v0.6.1...v0.6.2) (2026-12-30)
+
+
+### Bug Fixes
+
+* let the panel grow with a long answer ([#40](https://github.com/donleqt/pogo/issues/40)) ([81c3fc7](https://github.com/donleqt/pogo/commit/81c3fc7317d8771331dc2acec217e3f0bb642642))
+
 ## [0.6.1](https://github.com/donleqt/pogo/compare/v0.6.0...v0.6.1) (2026-12-29)
 
 
