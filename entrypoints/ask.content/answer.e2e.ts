@@ -467,6 +467,22 @@ test("shows the answer that comes after the agent's wait", async () => {
   await close();
 });
 
+test("keeps the answer when another agent's run asks the user", async () => {
+  const { answer, button, close, message, status, t3Code } = await start();
+  t3Code.send(message);
+  await expect(status).toHaveText("Working");
+  t3Code.finish("Because it is new.", {
+    pendingBackgroundTasks: [{ kind: "subagent", taskId: "1" }],
+  });
+  await expect(status).toHaveText("Waiting");
+  t3Code.relay("Status?");
+  t3Code.askUser();
+  await expect(status).toHaveText("Answered");
+  await button("Show answer").click();
+  await expect(answer).toHaveText("Because it is new.");
+  await close();
+});
+
 test("is answered once the user went on, whatever the thread waits for", async () => {
   const { answer, button, close, message, status, t3Code } = await start();
   t3Code.send(message);

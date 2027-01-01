@@ -324,6 +324,8 @@ interface Found {
   isMovedOn: boolean;
   /** The run the answer is in by now: theirs, or the last one T3 Code woke the agent for. */
   lastRunId: string;
+  /** The runs after theirs that a message started. None of their work is part of the answer. */
+  others: string[];
   reply: string | undefined;
   runId: string;
 }
@@ -521,6 +523,7 @@ interface Thread {
     awaited?: boolean;
     kind: string;
     needsUserAction?: boolean;
+    runId?: string;
   }[];
   pendingRuntimeRequest: { blocking?: boolean; kind?: string } | null;
   status: string;
@@ -626,6 +629,9 @@ export const findQuestions = (
     askedAt: asked.startedAt,
     isMovedOn: next !== -1,
     lastRunId: runs.at(-1) ?? asked.runId,
+    others: after.flatMap(({ item: { runId, type } }) =>
+      type === "user_message" && runId && runId !== asked.runId ? [runId] : []
+    ),
     reply: findReply(until, runs),
     runId: asked.runId,
   };
@@ -727,7 +733,7 @@ const readRun = async (
     // The questions were sent again meanwhile. The next look reads the new run.
     return { status: "working" };
   }
-  const { isMovedOn, lastRunId } = current ?? found;
+  const { isMovedOn, lastRunId, others } = current ?? found;
   const status = getStatus(
     // The user can go on in the thread before the page is seen again.
     lastRunId === thread.latestRunId
@@ -738,8 +744,17 @@ const readRun = async (
             { fields: ["runs"], threadId: thread.id }
           )
         ).runs.find(({ id }) => id === lastRunId)?.status,
-    // What the thread waits for now is not about an answer the user went on from.
-    isMovedOn ? { pendingRuntimeRequest: null } : thread
+    // What the thread waits for now is not about an answer the user went on from, or about another run.
+    isMovedOn
+      ? { pendingRuntimeRequest: null }
+      : {
+          pendingBackgroundTasks: thread.pendingBackgroundTasks?.filter(
+            ({ runId }) => !(runId && others.includes(runId))
+          ),
+          pendingRuntimeRequest: others.includes(thread.latestRunId ?? "")
+            ? null
+            : thread.pendingRuntimeRequest,
+        }
   );
   if (status === "working" || status === "needsYou") {
     return { status };

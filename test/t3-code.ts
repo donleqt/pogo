@@ -211,9 +211,9 @@ export const startT3Code = async () => {
     });
   });
   /** Starts a run for a message, which the agent begins to answer. */
-  const start = (message: string, startedAt: string) => {
+  const start = (message: string, startedAt: string, createdBy = "user") => {
     runs.push({ id: nameRun(runs.length + 1), status: "running" });
-    add({ createdBy: "user", startedAt, text: message, type: "user_message" });
+    add({ createdBy, startedAt, text: message, type: "user_message" });
     add({ text: "Let me look.", type: "assistant_message" });
     setStatus("running", {
       latestRunRequestedAt: startedAt,
@@ -252,6 +252,9 @@ export const startT3Code = async () => {
       });
     },
     port: (server.address() as AddressInfo).port,
+    /** Another agent sends a message, and the agent starts. */
+    relay: (message: string) =>
+      start(message, new Date().toISOString(), "agent"),
     /** The user sends a message, and the agent starts. */
     send: (message: string) => start(message, new Date().toISOString()),
     /** The user sends a message while the agent works, so it waits, and is not in the thread yet. Returns what starts it. */
