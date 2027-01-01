@@ -3,7 +3,7 @@ import { browser } from "wxt/browser";
 import type { PageRequest, WorkerRequest } from "@/lib/ask";
 import type { PullRequest } from "@/lib/page-context";
 import type { QuestionList } from "@/lib/question-list";
-import type { Agent, Answer, Look } from "@/lib/t3-code";
+import type { Agent, Look } from "@/lib/t3-code";
 
 /** How long until Pogo looks again what the agent does, in milliseconds. */
 const PAUSES = { asked: 3000, busy: 5000, quiet: 30_000 };
@@ -11,27 +11,14 @@ const PAUSES = { asked: 3000, busy: 5000, quiet: 30_000 };
 /** Which page the user is on: the code of the pull request, another page of it, or something else. */
 export type View = "code" | "elsewhere" | "other";
 
-/** Whether a run after the one the answer was read at can add to it, as when T3 Code wakes the agent. */
-const isOutrun = (
-  answer: Answer | null | undefined,
-  agent: Agent | null | undefined,
-  answeredRun: string | undefined
-) =>
-  answer?.status === "done" &&
-  !answer.isFinal &&
-  Boolean(agent) &&
-  agent?.runId !== answeredRun;
-
 /** Follows what the agent does in the thread of the pull request, and with the drafted questions, while the user looks. */
 export const useAgent = (
   page: PullRequest,
   { draftedAt, isDrafted }: QuestionList,
   view: View
 ) => {
-  /** The last look, when that was, and the thread's last run when the answer was read. */
-  const [seen, setSeen] = useState<
-    (Look & { answeredRun?: string | undefined; at: number }) | null
-  >(null);
+  /** The last look, and when that was. */
+  const [seen, setSeen] = useState<(Look & { at: number }) | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const isLooking = useRef<boolean>(false);
   /** Whether the connection changed during a look. */
@@ -45,33 +32,25 @@ export const useAgent = (
     view === "code" &&
     isDrafted &&
     draftedAt !== undefined &&
-    (answer?.status !== "done" ||
-      isOutrun(answer, seen?.agent, seen?.answeredRun));
+    // Until the user writes again, T3 Code can wake the agent with more of the answer.
+    !(answer?.status === "done" && answer.isFinal);
 
   /** Shows what the agent does now, and says how long that holds. */
   const show = useEffectEvent((next: Look, asked: boolean) => {
     // What is known of an answer stays when the page did not ask for it.
-    const { answer: found, draftedAt: foundFor } = next.answer
-      ? next
-      : (seen ?? next);
-    const answeredRun = next.answer ? next.agent?.runId : seen?.answeredRun;
-    setSeen({
-      ...next,
-      answer: found,
-      answeredRun,
-      at: Date.now(),
-      draftedAt: foundFor,
-    });
-    if (
-      asks &&
-      !(next.draftedAt === draftedAt && next.answer?.status === "done")
-    ) {
+    // One failed look does not take a finished answer away.
+    const isKept =
+      !next.answer ||
+      (next.answer.status === "unsent" &&
+        seen?.answer?.status === "done" &&
+        seen.draftedAt === next.draftedAt);
+    const { answer: found, draftedAt: foundFor } = isKept
+      ? (seen ?? next)
+      : next;
+    setSeen({ ...next, answer: found, at: Date.now(), draftedAt: foundFor });
+    if (asks && !(foundFor === draftedAt && found?.status === "done")) {
       // The page can hear of a draft during the look.
       return asked ? PAUSES.asked : 0;
-    }
-    // A newer run is read at once.
-    if (!asks && view === "code" && isOutrun(found, next.agent, answeredRun)) {
-      return 0;
     }
     const status = next.agent?.status;
     return status === "working" || status === "waiting" || status === "needsYou"

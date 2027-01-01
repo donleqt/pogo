@@ -474,6 +474,11 @@ test("shows the answer that comes after the agent's wait", async () => {
   t3Code.finish("It is not new after all.");
   await readAgain();
   await expect(answer).toHaveText("It is not new after all.");
+
+  // Without a new run, the agent can still come to need the user.
+  t3Code.askUser();
+  await readAgain();
+  await expect(status).toHaveText("Needs you");
   await close();
 });
 
