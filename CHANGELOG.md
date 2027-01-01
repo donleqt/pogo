@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.3](https://github.com/donleqt/pogo/compare/v0.6.2...v0.6.3) (2027-01-01)
+
+
+### Bug Fixes
+
+* say "Waiting" until the agent is really done ([#45](https://github.com/donleqt/pogo/issues/45)) ([884dbd9](https://github.com/donleqt/pogo/commit/884dbd977ab1dd00aedbadb3b179e21b2aee7a43))
+
 ## [0.6.2](https://github.com/donleqt/pogo/compare/v0.6.1...v0.6.2) (2026-12-30)
 
 
