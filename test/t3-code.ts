@@ -34,6 +34,7 @@ export const startT3Code = async () => {
     latestRunRequestedAt: null as string | null,
     latestRunStartedAt: null as string | null,
     latestUserMessageAt: null as string | null,
+    pendingBackgroundTasks: [] as object[],
     pendingRuntimeRequest: null as object | null,
     status: "idle",
     title: "Speed up the cart",
@@ -63,6 +64,7 @@ export const startT3Code = async () => {
       latestRunCompletedAt:
         status === "running" ? null : new Date().toISOString(),
       latestRunId: runs.at(-1)?.id,
+      pendingBackgroundTasks: [],
       pendingRuntimeRequest: null,
       status,
       updatedAt: new Date().toISOString(),
@@ -235,10 +237,10 @@ export const startT3Code = async () => {
     },
     /** Ends every connection, as the user can in T3 Code. */
     endConnections: () => tokens.clear(),
-    /** The run ends with this reply. */
-    finish: (reply: string) => {
+    /** The run ends with this reply, maybe with something still to wait for. */
+    finish: (reply: string, pending: Partial<typeof row> = {}) => {
       add({ text: reply, type: "assistant_message" });
-      setStatus("completed");
+      setStatus("completed", pending);
     },
     /** Moves the last run this many minutes to the past. */
     goBack: (minutes: number) => {
@@ -260,5 +262,21 @@ export const startT3Code = async () => {
     },
     /** The user stops the run. */
     stop: () => setStatus("interrupted"),
+    /** T3 Code wakes the agent in a run of its own, as when a background task ends. */
+    wake: () => {
+      runs.push({ id: nameRun(runs.length + 1), status: "running" });
+      add({
+        outcome: "completed",
+        source: { kind: "command" },
+        summary: "Command finished",
+        type: "notification",
+      });
+      const time = new Date().toISOString();
+      setStatus("running", {
+        latestRunRequestedAt: time,
+        latestRunStartedAt: time,
+        latestUserMessageAt: time,
+      });
+    },
   });
 };

@@ -48,7 +48,8 @@ export const useAgent = (
       // The page can hear of a draft during the look.
       return asked ? PAUSES.asked : 0;
     }
-    return next.agent?.status === "working" || next.agent?.status === "needsYou"
+    const status = next.agent?.status;
+    return status === "working" || status === "waiting" || status === "needsYou"
       ? PAUSES.busy
       : PAUSES.quiet;
   });
@@ -129,7 +130,10 @@ export const useReply = (
     reply: string | null;
     runId: string;
   } | null>(null);
-  const wanted = isOpen && agent?.status === "done" ? agent.runId : undefined;
+  const wanted =
+    isOpen && (agent?.status === "done" || agent?.status === "waiting")
+      ? agent.runId
+      : undefined;
   const isLoaded = useEffectEvent(
     () => loaded?.runId === wanted && loaded?.reply
   );

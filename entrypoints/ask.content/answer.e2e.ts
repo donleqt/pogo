@@ -442,3 +442,41 @@ test("asks T3 Code nothing without a connection or someone who looks", async () 
   await expect(bar.getByRole("button")).toHaveText(["", "Open thread", "Done"]);
   await close();
 });
+
+test("shows the answer that comes after the agent's wait", async () => {
+  const { answer, button, close, message, status, t3Code, tab } = await start();
+  t3Code.send(message);
+  await expect(status).toHaveText("Working");
+  t3Code.finish("I am looking into it.", {
+    pendingBackgroundTasks: [{ kind: "subagent", taskId: "1" }],
+  });
+  await expect(status).toHaveText("Waiting");
+  await button("Show answer").click();
+  await expect(answer).toHaveText("I am looking into it.");
+  // A long thread is not loaded again while it waits.
+  const loads = countLoads(t3Code);
+  await tab.waitForTimeout(7000);
+  expect(countLoads(t3Code)).toBe(loads);
+
+  t3Code.wake();
+  await expect(status).toHaveText("Working");
+  t3Code.finish("Because it is new.");
+  await expect(status).toHaveText("Answered");
+  await expect(answer).toHaveText("Because it is new.");
+
+  await close();
+});
+
+test("is answered once the user went on, whatever the thread waits for", async () => {
+  const { answer, button, close, message, status, t3Code } = await start();
+  t3Code.send(message);
+  t3Code.finish("Because it is new.");
+  t3Code.send("Now babysit it.");
+  t3Code.finish("I wait for the checks.", {
+    pendingBackgroundTasks: [{ awaited: true, kind: "monitor", taskId: "1" }],
+  });
+  await expect(status).toHaveText("Answered");
+  await button("Show answer").click();
+  await expect(answer).toHaveText("Because it is new.");
+  await close();
+});

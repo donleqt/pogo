@@ -8,6 +8,8 @@ describe("nameTime", () => {
   it.each([
     ["working", 0, ""],
     ["working", 3.9, "3 min"],
+    ["waiting", 0, ""],
+    ["waiting", 4, "4 min"],
     ["done", 0.5, "just now"],
     ["done", 4, "4 min ago"],
     ["stopped", 125, "2 hr ago"],

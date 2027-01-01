@@ -91,8 +91,8 @@ If you turn on **Answers from T3 Code** and connect:
 - Pogo uses it to look up the threads linked to a pull request: when you open
   Pogo there and, with **Ask agent** on, for as long as you have the pull
   request in front of you. That is every 30 seconds, and every few seconds while
-  the agent works, waits for you or has your drafted questions. It never asks
-  for a tab you are not looking at.
+  the agent works or waits, needs you or has your drafted questions. It never
+  asks for a tab you are not looking at.
 - It reads the messages of those threads only to show the last answer when you
   open it, and to find your drafted questions and their answer. It never opens
   your other threads.

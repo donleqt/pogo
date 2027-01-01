@@ -12,6 +12,8 @@ const ReplyLink = ({ children, href }: ComponentProps<"a">) =>
   );
 
 const OPTIONS = {
+  // Else a reply that starts with a `---` line can lose all up to the next one.
+  disableFrontmatter: true,
   disableParsingRawHTML: true,
   // Without these, a reply of one line is never a list or a heading, and one that is all a list has no element for the styles.
   forceBlock: true,
