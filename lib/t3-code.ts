@@ -24,6 +24,8 @@ export type AgentStatus =
   "done" | "needsYou" | "stopped" | "unsent" | "waiting" | "working";
 
 export interface Answer {
+  /** Whether no later run can add to it, because the user wrote again. */
+  isFinal?: boolean | undefined;
   /** The agent's whole reply, once its turn is over. Text from outside, so never trust it. */
   reply?: string | undefined;
   status: AgentStatus;
@@ -772,7 +774,7 @@ const readRun = async (
     return { reply: last?.reply, status };
   }
   return status === "done" && last?.reply
-    ? { reply: last.reply, status }
+    ? { isFinal: isMovedOn, reply: last.reply, status }
     : { status: "stopped" };
 };
 

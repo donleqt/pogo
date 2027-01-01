@@ -204,7 +204,11 @@ test("loads the thread only for an answer that it shows and does not have", asyn
   t3Code.send(message);
   t3Code.finish("First.");
   await expect(status).toHaveText("Answered");
+  // One load tells that the user went on, so no later run can add to the answer.
+  const loaded = countLoads(t3Code);
   t3Code.send("And the docs?");
+  await readAgain();
+  await expect.poll(() => countLoads(t3Code)).toBe(loaded + 1);
   await expectNoLoad();
   await open("");
   await expectNoLoad();
@@ -444,7 +448,8 @@ test("asks T3 Code nothing without a connection or someone who looks", async () 
 });
 
 test("shows the answer that comes after the agent's wait", async () => {
-  const { answer, button, close, message, status, t3Code, tab } = await start();
+  const { answer, button, close, message, readAgain, status, t3Code, tab } =
+    await start();
   t3Code.send(message);
   await expect(status).toHaveText("Working");
   t3Code.finish("I am looking into it.", {
@@ -464,6 +469,11 @@ test("shows the answer that comes after the agent's wait", async () => {
   await expect(status).toHaveText("Answered");
   await expect(answer).toHaveText("Because it is new.");
 
+  // A wake-up can also come after the answer, as when a server the agent left running stops.
+  t3Code.wake();
+  t3Code.finish("It is not new after all.");
+  await readAgain();
+  await expect(answer).toHaveText("It is not new after all.");
   await close();
 });
 
