@@ -463,6 +463,16 @@ test("shows the answer that comes after the agent's wait", async () => {
   await tab.waitForTimeout(7000);
   expect(countLoads(t3Code)).toBe(loads);
 
+  // One look that fails does not take the answer away.
+  t3Code.isOpen = false;
+  const asked = t3Code.requests.length;
+  await readAgain();
+  await expect.poll(() => t3Code.requests.length).toBeGreaterThan(asked);
+  await tab.waitForTimeout(500);
+  await expect(status).toHaveText("Waiting");
+  await expect(answer).toHaveText("I am looking into it.");
+  t3Code.isOpen = true;
+
   t3Code.wake();
   await expect(status).toHaveText("Working");
   t3Code.finish("Because it is new.");

@@ -38,11 +38,11 @@ export const useAgent = (
   /** Shows what the agent does now, and says how long that holds. */
   const show = useEffectEvent((next: Look, asked: boolean) => {
     // What is known of an answer stays when the page did not ask for it.
-    // One failed look does not take a finished answer away.
+    // One failed look does not take a reply away.
     const isKept =
       !next.answer ||
       (next.answer.status === "unsent" &&
-        seen?.answer?.status === "done" &&
+        seen?.answer?.reply !== undefined &&
         seen.draftedAt === next.draftedAt);
     const { answer: found, draftedAt: foundFor } = isKept
       ? (seen ?? next)
