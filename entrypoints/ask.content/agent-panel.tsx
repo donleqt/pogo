@@ -149,7 +149,7 @@ export const AgentPanel = ({
       // biome-ignore lint/a11y/noNoninteractiveTabindex: a long answer scrolls with the arrow keys
       tabIndex={0}
     >
-      {agent.status === "done" ? (
+      {agent.status === "done" || agent.status === "waiting" ? (
         <Answer reply={reply} />
       ) : (
         SENTENCES[agent.status]

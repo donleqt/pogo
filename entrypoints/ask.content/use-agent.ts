@@ -32,23 +32,28 @@ export const useAgent = (
     view === "code" &&
     isDrafted &&
     draftedAt !== undefined &&
-    answer?.status !== "done";
+    // Until the user writes again, T3 Code can wake the agent with more of the answer.
+    !(answer?.status === "done" && answer.isFinal);
 
   /** Shows what the agent does now, and says how long that holds. */
   const show = useEffectEvent((next: Look, asked: boolean) => {
     // What is known of an answer stays when the page did not ask for it.
-    const { answer: found, draftedAt: foundFor } = next.answer
-      ? next
-      : (seen ?? next);
+    // One failed look does not take a reply away.
+    const isKept =
+      !next.answer ||
+      (next.answer.status === "unsent" &&
+        seen?.answer?.reply !== undefined &&
+        seen.draftedAt === next.draftedAt);
+    const { answer: found, draftedAt: foundFor } = isKept
+      ? (seen ?? next)
+      : next;
     setSeen({ ...next, answer: found, at: Date.now(), draftedAt: foundFor });
-    if (
-      asks &&
-      !(next.draftedAt === draftedAt && next.answer?.status === "done")
-    ) {
+    if (asks && !(foundFor === draftedAt && found?.status === "done")) {
       // The page can hear of a draft during the look.
       return asked ? PAUSES.asked : 0;
     }
-    return next.agent?.status === "working" || next.agent?.status === "needsYou"
+    const status = next.agent?.status;
+    return status === "working" || status === "waiting" || status === "needsYou"
       ? PAUSES.busy
       : PAUSES.quiet;
   });
@@ -129,7 +134,10 @@ export const useReply = (
     reply: string | null;
     runId: string;
   } | null>(null);
-  const wanted = isOpen && agent?.status === "done" ? agent.runId : undefined;
+  const wanted =
+    isOpen && (agent?.status === "done" || agent?.status === "waiting")
+      ? agent.runId
+      : undefined;
   const isLoaded = useEffectEvent(
     () => loaded?.runId === wanted && loaded?.reply
   );

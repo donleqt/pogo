@@ -9,7 +9,7 @@ const UNITS = [
   { minutes: 1, unit: "minute" },
 ];
 
-/** Says how long the agent works, or how long ago it was done. Empty when that is not known, or says nothing. */
+/** Says how long the agent works or waits, or how long ago it was done. Empty when that is not known, or says nothing. */
 export const nameTime = (
   { since, status }: Pick<Agent, "since" | "status">,
   now: number
@@ -17,15 +17,16 @@ export const nameTime = (
   if (since === undefined || status === "needsYou") {
     return "";
   }
+  const isGoing = status === "working" || status === "waiting";
   const passed = (now - since) / MINUTE;
   const longest = UNITS.find(({ minutes }) => passed >= minutes);
   if (!longest) {
-    return status === "working" ? "" : "just now";
+    return isGoing ? "" : "just now";
   }
   const time = new Intl.NumberFormat("en", {
     style: "unit",
     unit: longest.unit,
     unitDisplay: "short",
   }).format(Math.floor(passed / longest.minutes));
-  return status === "working" ? time : `${time} ago`;
+  return isGoing ? time : `${time} ago`;
 };

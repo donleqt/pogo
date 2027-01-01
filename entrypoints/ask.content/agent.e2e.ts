@@ -50,6 +50,7 @@ const start = async ({
   const panel = tab.getByRole("region", { exact: true, name: "Agent" });
   return {
     ...extension,
+    actions: ["Babysit", "Catch up"],
     answer: panel.getByRole("region", { name: "Last answer" }),
     close: async () => {
       await context.close();
@@ -618,5 +619,54 @@ test("keeps what the user types over GitHub's chat when there is no room", async
   await expect(pill).toBeHidden();
   await showChat(tab);
   await expect(pill).toBeVisible();
+  await close();
+});
+
+test("is not done while the agent still waits", async () => {
+  const { actions, answer, close, panel, pill, readAgain, t3Code } =
+    await start();
+  const task = { awaited: true, kind: "monitor", taskId: "1" };
+  t3Code.finish("I wait for the checks.", { pendingBackgroundTasks: [task] });
+  await readAgain();
+  await expect(pill).toHaveText("Agent: Waiting");
+  t3Code.goBack(4);
+  await expect(pill).toHaveText("Agent: Waiting4 min", { timeout: 7000 });
+  await pill.click();
+  await expect(answer).toHaveText("I wait for the checks.");
+  for (const name of actions) {
+    // biome-ignore lint/performance/noAwaitInLoops: one button at a time
+    await expect(panel.getByRole("button", { name })).toBeVisible();
+  }
+
+  // The checks end, and T3 Code wakes the agent.
+  t3Code.wake();
+  await expect(panel).toContainText("Working", { timeout: 7000 });
+  t3Code.finish("The checks passed.");
+  await expect(answer).toHaveText("The checks passed.", { timeout: 7000 });
+  await expect(panel).toContainText("Answered");
+  await close();
+});
+
+test("needs the user after a turn that left something for them", async () => {
+  const { answer, close, pill, readAgain, t3Code } = await start();
+  t3Code.finish("Sign in, please.", {
+    pendingBackgroundTasks: [
+      { kind: "command", needsUserAction: true, taskId: "1" },
+    ],
+  });
+  await readAgain();
+  await expect(pill).toHaveText("Agent: Needs you");
+  await pill.click();
+  await expect(answer).toHaveText("The agent is waiting for you in T3 Code.");
+  await close();
+});
+
+test("is done while a dev server runs", async () => {
+  const { close, pill, readAgain, t3Code } = await start();
+  t3Code.finish("The app runs.", {
+    pendingBackgroundTasks: [{ kind: "command", taskId: "1" }],
+  });
+  await readAgain();
+  await expect(pill).toHaveText("Agent: Answeredjust now");
   await close();
 });

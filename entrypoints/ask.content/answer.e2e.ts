@@ -204,7 +204,11 @@ test("loads the thread only for an answer that it shows and does not have", asyn
   t3Code.send(message);
   t3Code.finish("First.");
   await expect(status).toHaveText("Answered");
+  // One load tells that the user went on, so no later run can add to the answer.
+  const loaded = countLoads(t3Code);
   t3Code.send("And the docs?");
+  await readAgain();
+  await expect.poll(() => countLoads(t3Code)).toBe(loaded + 1);
   await expectNoLoad();
   await open("");
   await expectNoLoad();
@@ -440,5 +444,80 @@ test("asks T3 Code nothing without a connection or someone who looks", async () 
   await tab.waitForTimeout(3500);
   expect(t3Code.requests).toHaveLength(asked);
   await expect(bar.getByRole("button")).toHaveText(["", "Open thread", "Done"]);
+  await close();
+});
+
+test("shows the answer that comes after the agent's wait", async () => {
+  const { answer, button, close, message, readAgain, status, t3Code, tab } =
+    await start();
+  t3Code.send(message);
+  await expect(status).toHaveText("Working");
+  t3Code.finish("I am looking into it.", {
+    pendingBackgroundTasks: [{ kind: "subagent", taskId: "1" }],
+  });
+  await expect(status).toHaveText("Waiting");
+  await button("Show answer").click();
+  await expect(answer).toHaveText("I am looking into it.");
+  // A long thread is not loaded again while it waits.
+  const loads = countLoads(t3Code);
+  await tab.waitForTimeout(7000);
+  expect(countLoads(t3Code)).toBe(loads);
+
+  // One look that fails does not take the answer away.
+  t3Code.isOpen = false;
+  const asked = t3Code.requests.length;
+  await readAgain();
+  await expect.poll(() => t3Code.requests.length).toBeGreaterThan(asked);
+  await tab.waitForTimeout(500);
+  await expect(status).toHaveText("Waiting");
+  await expect(answer).toHaveText("I am looking into it.");
+  t3Code.isOpen = true;
+
+  t3Code.wake();
+  await expect(status).toHaveText("Working");
+  t3Code.finish("Because it is new.");
+  await expect(status).toHaveText("Answered");
+  await expect(answer).toHaveText("Because it is new.");
+
+  // A wake-up can also come after the answer, as when a server the agent left running stops.
+  t3Code.wake();
+  t3Code.finish("It is not new after all.");
+  await readAgain();
+  await expect(answer).toHaveText("It is not new after all.");
+
+  // Without a new run, the agent can still come to need the user.
+  t3Code.askUser();
+  await readAgain();
+  await expect(status).toHaveText("Needs you");
+  await close();
+});
+
+test("keeps the answer when another agent's run asks the user", async () => {
+  const { answer, button, close, message, status, t3Code } = await start();
+  t3Code.send(message);
+  await expect(status).toHaveText("Working");
+  t3Code.finish("Because it is new.", {
+    pendingBackgroundTasks: [{ kind: "subagent", taskId: "1" }],
+  });
+  await expect(status).toHaveText("Waiting");
+  t3Code.relay("Status?");
+  t3Code.askUser();
+  await expect(status).toHaveText("Answered");
+  await button("Show answer").click();
+  await expect(answer).toHaveText("Because it is new.");
+  await close();
+});
+
+test("is answered once the user went on, whatever the thread waits for", async () => {
+  const { answer, button, close, message, status, t3Code } = await start();
+  t3Code.send(message);
+  t3Code.finish("Because it is new.");
+  t3Code.send("Now babysit it.");
+  t3Code.finish("I wait for the checks.", {
+    pendingBackgroundTasks: [{ awaited: true, kind: "monitor", taskId: "1" }],
+  });
+  await expect(status).toHaveText("Answered");
+  await button("Show answer").click();
+  await expect(answer).toHaveText("Because it is new.");
   await close();
 });

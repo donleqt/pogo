@@ -146,6 +146,52 @@ test("ignores messages that do not have the drafted questions", () => {
   ).toBeNull();
 });
 
+const wake = (run: number) => ({
+  item: { runId: `run-${run}`, startedAt: null, type: "notification" },
+});
+
+const LIST = buildList(buildQuestion("one", 8));
+const DRAFT = buildDraft(LIST);
+
+test("takes the answer from the runs T3 Code woke the agent for", () => {
+  expect(
+    findQuestions(
+      [
+        ask(1, DRAFT),
+        say(1, "I am looking into it."),
+        wake(2),
+        say(2, "Because."),
+        // Another agent's message, not part of the answer.
+        ask(3, "Status?", { createdBy: "agent" }),
+        wake(3),
+        say(3, "All green."),
+      ],
+      LIST
+    )
+  ).toMatchObject({ isMovedOn: false, lastRunId: "run-2", reply: "Because." });
+});
+
+test("ends the answer at the user's next message", () => {
+  expect(
+    findQuestions(
+      [
+        ask(1, DRAFT),
+        say(1, "Because."),
+        ask(2, "Now the docs."),
+        wake(3),
+        say(3, "Docs done."),
+      ],
+      LIST
+    )
+  ).toMatchObject({ isMovedOn: true, lastRunId: "run-1", reply: "Because." });
+});
+
+test("keeps the answer when a wake-up says nothing", () => {
+  expect(
+    findQuestions([ask(1, DRAFT), say(1, "Because."), wake(2)], LIST)
+  ).toMatchObject({ lastRunId: "run-2", reply: "Because." });
+});
+
 test.each([
   ["queued", null, "working"],
   ["running", null, "working"],
@@ -153,9 +199,31 @@ test.each([
   ["running", { blocking: true }, "needsYou"],
   ["waiting", {}, "needsYou"],
   ["completed", null, "done"],
+  // A card or a question that stays after the turn.
+  ["completed", { kind: "user_input" }, "needsYou"],
+  ["completed", { kind: "auth_refresh" }, "done"],
   ["failed", null, "stopped"],
   ["interrupted", null, "stopped"],
   ["cancelled", null, "stopped"],
 ])("calls a %s run with the request %j %s", (run, request, status) => {
   expect(getStatus(run, { pendingRuntimeRequest: request })).toBe(status);
+});
+
+test.each([
+  ["completed", { kind: "subagent" }, "waiting"],
+  ["completed", { kind: "background_task" }, "waiting"],
+  ["completed", { awaited: true, kind: "monitor" }, "waiting"],
+  // A dev server and its watchdog.
+  ["completed", { kind: "command" }, "done"],
+  ["completed", { kind: "monitor" }, "done"],
+  ["completed", { kind: "command", needsUserAction: true }, "needsYou"],
+  ["failed", { kind: "subagent" }, "stopped"],
+  ["interrupted", { kind: "subagent" }, "stopped"],
+])("calls a %s run with the task %j %s", (run, task, status) => {
+  expect(
+    getStatus(run, {
+      pendingBackgroundTasks: [task],
+      pendingRuntimeRequest: null,
+    })
+  ).toBe(status);
 });

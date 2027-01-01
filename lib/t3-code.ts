@@ -21,10 +21,12 @@ const RENEW_BEFORE = 5 * 60_000;
  * that does not answer, because neither has anything to show.
  */
 export type AgentStatus =
-  "done" | "needsYou" | "stopped" | "unsent" | "working";
+  "done" | "needsYou" | "stopped" | "unsent" | "waiting" | "working";
 
 export interface Answer {
-  /** The agent's whole reply, once it is done. Text from outside, so never trust it. */
+  /** Whether no later run can add to it, because the user wrote again. */
+  isFinal?: boolean | undefined;
+  /** The agent's whole reply, once its turn is over. Text from outside, so never trust it. */
   reply?: string | undefined;
   status: AgentStatus;
 }
@@ -33,7 +35,7 @@ export interface Answer {
 export interface Agent {
   /** The last run in the thread. */
   runId: string;
-  /** When that started, or when the agent was done, in milliseconds since 1970. T3 Code does not always say. */
+  /** When that started, or when it ended, in milliseconds since 1970. T3 Code does not always say. */
   since?: number | undefined;
   status: Exclude<AgentStatus, "unsent">;
   title: string;
@@ -312,6 +314,7 @@ interface Message {
     runId: string | null;
     startedAt: string | null;
     text?: string;
+    /** `notification` is what T3 Code itself tells the agent, as when it wakes it. */
     type: string;
   };
 }
@@ -319,6 +322,12 @@ interface Message {
 /** What the thread did with the questions. */
 interface Found {
   askedAt: string;
+  /** Whether the user wrote another message after them. */
+  isMovedOn: boolean;
+  /** The run the answer is in by now: theirs, or the last one T3 Code woke the agent for. */
+  lastRunId: string;
+  /** The runs after theirs that a message started. None of their work is part of the answer. */
+  others: string[];
   reply: string | undefined;
   runId: string;
 }
@@ -327,6 +336,8 @@ interface Found {
 const read = new Map<
   string,
   Pick<Thread, "latestUserMessageAt" | "updatedAt"> & {
+    /** The last run in the thread when they were read. */
+    latest: string;
     /** The last run in the thread when they were read after the run with the questions ended. */
     endedBefore?: string;
     found: Found | null;
@@ -509,7 +520,14 @@ interface Thread {
   latestRunRequestedAt?: string | null;
   latestRunStartedAt?: string | null;
   latestUserMessageAt: string | null;
-  pendingRuntimeRequest: { blocking?: boolean } | null;
+  /** What still runs after a turn. Older versions of T3 Code do not send it. */
+  pendingBackgroundTasks?: {
+    awaited?: boolean;
+    kind: string;
+    needsUserAction?: boolean;
+    runId?: string;
+  }[];
+  pendingRuntimeRequest: { blocking?: boolean; kind?: string } | null;
   status: string;
   title: string;
   updatedAt: string;
@@ -517,16 +535,35 @@ interface Thread {
 
 const ACTIVE = ["preparing", "queued", "starting", "running", "waiting"];
 
-/** Names what a run does. Only `thread` knows whether the agent waits for the user. */
+/** Names what a run does. Only `thread` knows whether the agent waits for the user, or for its own work. */
 export const getStatus = (
   run: string | undefined,
-  { pendingRuntimeRequest: pending }: Pick<Thread, "pendingRuntimeRequest">
+  {
+    pendingBackgroundTasks: tasks = [],
+    pendingRuntimeRequest: pending,
+  }: Pick<Thread, "pendingBackgroundTasks" | "pendingRuntimeRequest">
 ): Agent["status"] => {
   if (run && ACTIVE.includes(run)) {
     // The agent works on past a question that does not block it.
     return pending && pending.blocking !== false ? "needsYou" : "working";
   }
-  return run === "completed" ? "done" : "stopped";
+  if (run !== "completed") {
+    return "stopped";
+  }
+  // The same rules as T3 Code's own list of threads.
+  if (
+    (pending && pending.kind !== "auth_refresh") ||
+    tasks.some(({ needsUserAction }) => needsUserAction)
+  ) {
+    return "needsYou";
+  }
+  // A command or a monitor can be a dev server, so it counts only when the agent waits for it.
+  return tasks.some(
+    ({ awaited, kind }) =>
+      awaited || kind === "subagent" || kind === "background_task"
+  )
+    ? "waiting"
+    : "done";
 };
 
 /** The addresses of the lines in a list of questions. The message has one or the other kind. */
@@ -544,17 +581,18 @@ const hasLink = (text: string, link: string) =>
     .slice(1)
     .some((rest) => !LINK_GOES_ON.test(rest));
 
-/** Finds the last thing the agent says in a run. */
-const findReply = (messages: Message[], run: string | null) =>
+/** Finds the last thing the agent says in any of these runs. */
+const findReply = (messages: Message[], runs: (string | null)[]) =>
   messages.findLast(
     ({ item: { runId, text, type } }) =>
-      type === "assistant_message" && runId === run && text
+      type === "assistant_message" && runs.includes(runId) && text
   )?.item.text;
 
 /**
  * Finds the newest message of the user since the draft that asks about any of
  * its lines, because the user can change the draft before sending it. The reply
- * is the last thing the agent says in the same run.
+ * is the last thing the agent says in the same run, or in a run T3 Code woke it
+ * for, up to the user's next message. A run that a message started is not one.
  */
 export const findQuestions = (
   messages: Message[],
@@ -569,13 +607,36 @@ export const findQuestions = (
       links.some((link) => hasLink(text, link))
   );
   const asked = messages[index]?.item;
-  return asked?.runId && asked.startedAt
-    ? {
-        askedAt: asked.startedAt,
-        reply: findReply(messages.slice(index), asked.runId),
-        runId: asked.runId,
-      }
-    : null;
+  if (!(asked?.runId && asked.startedAt)) {
+    return null;
+  }
+  const after = messages.slice(index);
+  const next = after.findIndex(
+    ({ item: { createdBy, runId, type } }) =>
+      type === "user_message" && createdBy === "user" && runId !== asked.runId
+  );
+  const until = next === -1 ? after : after.slice(0, next);
+  const sent = new Set(
+    messages
+      .filter(({ item: { type } }) => type === "user_message")
+      .map(({ item: { runId } }) => runId)
+  );
+  const runs = [
+    asked.runId,
+    ...until.flatMap(({ item: { runId, type } }) =>
+      type === "notification" && runId && !sent.has(runId) ? [runId] : []
+    ),
+  ];
+  return {
+    askedAt: asked.startedAt,
+    isMovedOn: next !== -1,
+    lastRunId: runs.at(-1) ?? asked.runId,
+    others: after.flatMap(({ item: { runId, type } }) =>
+      type === "user_message" && runId && runId !== asked.runId ? [runId] : []
+    ),
+    reply: findReply(until, runs),
+    runId: asked.runId,
+  };
 };
 
 /** Lists the threads linked to a pull request, the last changed one first. */
@@ -600,12 +661,17 @@ const readThread = async (ask: Ask, threadId: string) =>
     })
   ).threads.find(({ id }) => id === threadId);
 
+/** Tells the last run of a thread apart, also from itself before it started. */
+const nameLatest = ({ latestRunId, latestRunStartedAt }: Thread) =>
+  `${latestRunId} ${latestRunStartedAt}`;
+
 /** Reads a thread's messages, and finds the drafted questions there. */
 const loadQuestions = async (
   connection: Connection,
-  { id, latestUserMessageAt, updatedAt }: Thread,
+  thread: Thread,
   list: QuestionList
 ) => {
+  const { id, latestUserMessageAt, updatedAt } = thread;
   const { items }: { items: Message[] } = await readApi(
     connection,
     `/api/orchestration/threads/${encodeURIComponent(id)}/transcript`
@@ -613,6 +679,7 @@ const loadQuestions = async (
   const found = findQuestions(items, list);
   read.set(`${id} ${list.draftedAt}`, {
     found,
+    latest: nameLatest(thread),
     latestUserMessageAt,
     updatedAt,
   });
@@ -650,43 +717,64 @@ const findAsked = async (
     .at(0);
 };
 
-/** Reads what the agent did in the run the questions are in. */
+/** Reads what the agent did with the questions. */
 const readRun = async (
   connection: Connection,
   ask: Ask,
   { found, thread }: { found: Found; thread: Thread },
   list: QuestionList
 ): Promise<Answer> => {
+  const key = `${thread.id} ${list.draftedAt}`;
+  // Only a new run can be T3 Code waking the agent. A waiting one gets its message as it starts.
+  const latest = nameLatest(thread);
+  const current =
+    read.get(key)?.latest === latest
+      ? found
+      : await loadQuestions(connection, thread, list);
+  if (current && current.runId !== found.runId) {
+    // The questions were sent again meanwhile. The next look reads the new run.
+    return { status: "working" };
+  }
+  const { isMovedOn, lastRunId, others } = current ?? found;
   const status = getStatus(
     // The user can go on in the thread before the page is seen again.
-    found.runId === thread.latestRunId
+    lastRunId === thread.latestRunId
       ? thread.status
       : (
           await ask<{ runs: { id: string; status: string }[] }>(
             "orchestration.getThreadProjection",
             { fields: ["runs"], threadId: thread.id }
           )
-        ).runs.find(({ id }) => id === found.runId)?.status,
-    thread
+        ).runs.find(({ id }) => id === lastRunId)?.status,
+    // What the thread waits for now is not about an answer the user went on from, or about another run.
+    isMovedOn
+      ? { pendingRuntimeRequest: null }
+      : {
+          pendingBackgroundTasks: thread.pendingBackgroundTasks?.filter(
+            ({ runId }) => !(runId && others.includes(runId))
+          ),
+          pendingRuntimeRequest: others.includes(thread.latestRunId ?? "")
+            ? null
+            : thread.pendingRuntimeRequest,
+        }
   );
   if (status === "working" || status === "needsYou") {
     return { status };
   }
-  const key = `${thread.id} ${list.draftedAt}`;
-  // Only a new run can have the questions again. A waiting one gets its message as it starts.
-  const latest = `${thread.latestRunId} ${thread.latestRunStartedAt}`;
   const before = read.get(key);
   const last =
     before?.updatedAt === thread.updatedAt || before?.endedBefore === latest
-      ? found
+      ? current
       : await loadQuestions(connection, thread, list);
-  if (last && last.runId !== found.runId) {
-    // The questions were sent again while this run went on. The next look reads the new run.
+  if (last && (last.runId !== found.runId || last.lastRunId !== lastRunId)) {
     return { status: "working" };
   }
   Object.assign(read.get(key) ?? {}, { endedBefore: latest });
+  if (status === "waiting") {
+    return { reply: last?.reply, status };
+  }
   return status === "done" && last?.reply
-    ? { reply: last.reply, status }
+    ? { isFinal: isMovedOn, reply: last.reply, status }
     : { status: "stopped" };
 };
 
@@ -788,6 +876,6 @@ export const readReply = async (page: PullRequest, runId: string) => {
       `/api/orchestration/threads/${encodeURIComponent(thread.id)}/bounded`
     );
   return (await isConnected())
-    ? (findReply(projection.visibleTurnItems, runId) ?? null)
+    ? (findReply(projection.visibleTurnItems, [runId]) ?? null)
     : null;
 };
